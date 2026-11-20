@@ -53,7 +53,8 @@
           "faceIDPermission": "BoutiQ utilise Face ID pour déverrouiller l'application à votre place."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": false

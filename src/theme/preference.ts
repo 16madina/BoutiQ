@@ -48,6 +48,43 @@ export function writeThemePreference(preference: ThemePreference) {
   }
 }
 
+const SKIP_SPLASH = 'boutiq-skip-splash';
+
+/** À appeler juste avant une relance voulue (changement de thème) : l'animation d'ouverture n'est pas rejouée. */
+export function markSkipSplash() {
+  try {
+    if (Platform.OS === 'web') {
+      sessionStorage.setItem(SKIP_SPLASH, '1');
+      return;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+    const file = new File(Paths.cache, `${SKIP_SPLASH}.txt`);
+    if (!file.exists) file.create();
+  } catch {
+    // Sans marque, l'animation est simplement rejouée.
+  }
+}
+
+/** Vrai une seule fois après markSkipSplash(). */
+export function consumeSkipSplash(): boolean {
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof sessionStorage === 'undefined' || sessionStorage.getItem(SKIP_SPLASH) !== '1') return false;
+      sessionStorage.removeItem(SKIP_SPLASH);
+      return true;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+    const file = new File(Paths.cache, `${SKIP_SPLASH}.txt`);
+    if (!file.exists) return false;
+    file.delete();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Thème réellement affiché pour un choix donné (« Automatique » suit le téléphone). */
 export function resolveScheme(preference: ThemePreference): 'light' | 'dark' {
   if (preference !== 'system') return preference;

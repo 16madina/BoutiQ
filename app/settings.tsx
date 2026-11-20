@@ -39,7 +39,7 @@ import { useAuth } from '@/store/useAuth';
 import { useSeller } from '@/store/useSeller';
 import { useSettings } from '@/store/useSettings';
 import { colors, fonts, radii, spacing, themePreference } from '@/theme';
-import { resolveScheme, restartApp, writeThemePreference, type ThemePreference } from '@/theme/preference';
+import { markSkipSplash, resolveScheme, restartApp, writeThemePreference, type ThemePreference } from '@/theme/preference';
 import { haptics } from '@/utils/haptics';
 
 const SWITCH_COLORS = {
@@ -123,7 +123,11 @@ export default function SettingsScreen() {
     haptics.selection();
     setTheme(next);
     writeThemePreference(next);
-    if (resolveScheme(next) !== resolveScheme(themePreference)) setTimeout(() => restartApp().catch(() => {}), 250);
+    if (resolveScheme(next) !== resolveScheme(themePreference)) {
+      // Relance voulue : pas besoin de rejouer l'animation d'ouverture.
+      markSkipSplash();
+      setTimeout(() => restartApp().catch(() => {}), 250);
+    }
   };
 
   // Relu à chaque retour sur l'écran : l'autorisation a pu changer dans les réglages du téléphone.

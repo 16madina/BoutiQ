@@ -22,6 +22,7 @@ import { colors, isDark } from '@/theme';
 import { isPhonePreview, PREVIEW_INSETS } from '@/utils/devicePreview';
 import { useShop } from '@/store/useShop';
 import { restoreAccountSession } from '@/api/authAccount';
+import { AnimatedSplash } from '@/components/AnimatedSplash';
 import { AppLock } from '@/components/AppLock';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -115,6 +116,8 @@ export default function RootLayout() {
       </Stack>
       {/* Verrouillage par Face ID / empreinte, quand il est activé dans les Paramètres. */}
       <AppLock />
+      {/* Animation du logo à l'ouverture, par-dessus l'application déjà prête. */}
+      <AnimatedSplash />
     </GestureHandlerRootView>
   );
 
