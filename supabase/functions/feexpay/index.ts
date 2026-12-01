@@ -5,6 +5,15 @@ import { CHANNELS, cors, db, ENV, feex, feexCountry, HAS_RELAY, json, KEY, normP
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** N'accepte qu'un retour vers BoutiQ (application, Expo en test, site en https ou en local), jamais vers un autre site. */
+function safeReturnUrl(raw: unknown, payinId: string) {
+  const v = String(raw ?? '').trim();
+  if (!v || v.length > 300) return null;
+  if (!/^(boutiq:\/\/|exps?:\/\/|https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/)/i.test(v)) return null;
+  if (!/payment-return/.test(v)) return null;
+  return `${v}${v.includes('?') ? '&' : '?'}payin=${encodeURIComponent(payinId)}`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
@@ -86,11 +95,20 @@ Deno.serve(async (req) => {
     if (error || !payin) return json({ error: 'db_error' }, 500);
     await db.from('orders').update({ payin_id: payin.id }).in('id', ids);
 
-    const r = await feex(`/transactions/public/requesttopay/${ch.payin}`, {
-      method: 'POST',
-      idempotencyKey: payin.id,
-      body: { shop: SHOP, amount: total, phoneNumber: Number(phone), description: 'Commande BoutiQ', callback_info: payin.id },
-    });
+    // Adresse de retour après Wave / Orange : l'écran « paiement » de BoutiQ (application ou site), avec ?payin=….
+    const returnUrl = safeReturnUrl(body.return_url, payin.id);
+    const request = (withReturn: boolean) =>
+      feex(`/transactions/public/requesttopay/${ch.payin}`, {
+        method: 'POST',
+        idempotencyKey: payin.id,
+        body: {
+          shop: SHOP, amount: total, phoneNumber: Number(phone), description: 'Commande BoutiQ', callback_info: payin.id,
+          ...(withReturn && returnUrl ? { return_url: returnUrl, cancel_url: returnUrl } : {}),
+        },
+      });
+    let r = await request(true);
+    // Adresse de retour refusée par l'opérateur : on relance le paiement sans elle (la clé anti-doublon n'est pas consommée).
+    if (returnUrl && !r.data?.reference && r.status >= 400 && r.status < 500 && ![401, 403, 409].includes(r.status)) r = await request(false);
     const ref = (r.data?.reference ?? r.data?.order_id ?? null) as string | null;
     if (!ref) {
       const reason = String(r.data?.code ?? r.data?.message ?? `HTTP ${r.status}`);

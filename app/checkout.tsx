@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { Banknote, CircleCheck, CreditCard, ShieldCheck, Smartphone, TicketPercent, TriangleAlert } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ExpoLinking from 'expo-linking';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { groupCart, MOBILE_MONEY, placeOrders, saveProfile, setOrderStatus, type MobileMoney, type PaymentMethod } from '@/api/account';
+import { groupCart, MOBILE_MONEY, placeOrders, pullProfile, saveProfile, setOrderStatus, type MobileMoney, type PaymentMethod } from '@/api/account';
 import { channelLabel, countryPayments, mobileMoneyPhoneOk, payinStatus, payOrders, usePaymentService, type PayChannel } from '@/api/payments';
 import { checkPromoCode, cleanPromoCode, type PromoCheck } from '@/api/promo';
 import { useRemoteCatalog } from '@/api/remoteCatalog';
@@ -13,6 +14,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { FormField } from '@/components/seller/FormField';
+import { useAuth } from '@/store/useAuth';
 import { useProfile } from '@/store/useProfile';
 import { useSeller } from '@/store/useSeller';
 import { useShop } from '@/store/useShop';
@@ -87,10 +89,23 @@ export default function CheckoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartKey]);
 
+  // Livraison préremplie avec le profil du client (dernière commande, compte) ; il peut tout modifier.
+  const accountPhone = useAuth((s) => s.session?.phone) ?? '';
   const [name, setName] = useState(profile.fullName);
-  const [phone, setPhone] = useState(profile.phone);
+  const [phone, setPhone] = useState(profile.phone || accountPhone);
   const [city, setCity] = useState(profile.city);
   const [address, setAddress] = useState(profile.address);
+  const prefilled = !!(profile.fullName || profile.phone || profile.city || profile.address);
+  // Profil relu en ligne (autre téléphone, première ouverture) : complète seulement les champs encore vides.
+  useEffect(() => {
+    pullProfile().catch(() => {});
+  }, []);
+  useEffect(() => {
+    setName((v) => v || profile.fullName);
+    setPhone((v) => v || profile.phone || accountPhone);
+    setCity((v) => v || profile.city);
+    setAddress((v) => v || profile.address);
+  }, [profile.fullName, profile.phone, profile.city, profile.address, accountPhone]);
   const [note, setNote] = useState('');
   const [payment, setPayment] = useState<PaymentMethod>('cash_on_delivery');
   const [provider, setProvider] = useState<MobileMoney | undefined>();
@@ -112,7 +127,10 @@ export default function CheckoutScreen() {
   const canPayOnline = !!service?.available && groups.length > 0 && payCountry.provider === 'feexpay' && sameCountry;
   const payChannels = payCountry.payinChannels;
   const [payChannel, setPayChannel] = useState<PayChannel | undefined>();
-  const [payPhone, setPayPhone] = useState(profile.phone);
+  const [payPhone, setPayPhone] = useState(profile.phone || accountPhone);
+  useEffect(() => {
+    setPayPhone((v) => v || profile.phone || accountPhone);
+  }, [profile.phone, accountPhone]);
   const [paying, setPaying] = useState<{ payinId: string; url?: string; redirect: boolean; ids: string[] } | null>(null);
   const [paidOnline, setPaidOnline] = useState(false);
 
@@ -121,8 +139,11 @@ export default function CheckoutScreen() {
     if (!paying) return;
     let stop = false;
     let tries = 0;
+    let running = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
-      if (stop) return;
+      if (stop || running) return;
+      running = true;
       tries += 1;
       try {
         const r = await payinStatus(paying.payinId);
@@ -143,17 +164,28 @@ export default function CheckoutScreen() {
         }
       } catch {
         // Réseau instable : on réessaie au prochain tour.
+      } finally {
+        running = false;
       }
-      if (tries < 60) setTimeout(tick, 4000);
+      if (stop) return;
+      clearTimeout(t);
+      if (tries < 60) t = setTimeout(tick, 4000);
       else {
         setError('Le paiement est toujours en attente. Vous le retrouverez dans vos commandes dès qu’il sera validé.');
         setPaying(null);
       }
     };
-    const t = setTimeout(tick, 4000);
+    t = setTimeout(tick, 4000);
+    // Retour dans l'app après avoir validé dans Wave ou Orange : on vérifie tout de suite.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || stop) return;
+      clearTimeout(t);
+      t = setTimeout(tick, 300);
+    });
     return () => {
       stop = true;
       clearTimeout(t);
+      sub.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paying?.payinId]);
@@ -168,6 +200,8 @@ export default function CheckoutScreen() {
   };
   const valid = !Object.values(errors).some(Boolean);
   const err = (k: keyof typeof errors) => (showErrors ? errors[k] : null);
+  // Ce qui manque encore, affiché en bas près du bouton (le champ concerné peut être hors de l'écran).
+  const missing = showErrors ? (Object.values(errors).find(Boolean) ?? null) : null;
 
   const confirm = async () => {
     if (busyRef.current) return; // pas de double commande
@@ -186,7 +220,8 @@ export default function CheckoutScreen() {
         // Commandes créées « en attente de paiement » : on lance le paiement Mobile Money.
         let r;
         try {
-          r = await payOrders(ids, payChannel, payPhone);
+          // Après Wave ou Orange, le client revient sur BoutiQ (écran « paiement »), plus sur le site FeexPay.
+          r = await payOrders(ids, payChannel, payPhone, ExpoLinking.createURL('/payment-return'));
         } catch (e) {
           // Paiement impossible à lancer : les commandes sont annulées (le stock est rendu).
           await Promise.allSettled(ids.map((id) => setOrderStatus(id, 'cancelled')));
@@ -285,6 +320,7 @@ export default function CheckoutScreen() {
       <ScreenHeader title="Commander" />
       <ScrollView contentContainerStyle={{ padding: spacing.screen, gap: 18, paddingBottom: 170 + insets.bottom }} keyboardShouldPersistTaps="handled">
         <Section title="Livraison">
+          {prefilled ? <Text style={styles.prefillHint}>Rempli avec vos informations. Vous pouvez les modifier.</Text> : null}
           <FormField label="Nom complet" required value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" error={err('name')} />
           <FormField label="Téléphone" required value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+225 07 00 00 00 00" hint="Le vendeur vous appelle pour la livraison." error={err('phone')} />
           <FormField label="Ville" required value={city} onChangeText={setCity} autoCapitalize="words" placeholder="Ex. Abidjan" error={err('city')} />
@@ -468,11 +504,11 @@ export default function CheckoutScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-        {error ? (
-          <View style={styles.errorBox}>
+        {error || missing ? (
+          <Animated.View entering={FadeIn} style={styles.errorBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
             <TriangleAlert size={16} color={colors.promo} strokeWidth={2} />
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
+            <Text style={styles.errorText}>{error ?? missing}</Text>
+          </Animated.View>
         ) : null}
         <PrimaryButton label={busy ? 'Envoi de la commande…' : payment === 'online' ? `Payer ${formatFCFA(total)}` : `Confirmer la commande · ${formatFCFA(total)}`} onPress={confirm} disabled={busy} variant="caramel" style={{ height: 58 }} />
       </View>
@@ -511,6 +547,7 @@ function Choice({ active, onPress, icon, title, sub }: { active: boolean; onPres
 }
 
 const styles = StyleSheet.create({
+  prefillHint: { fontFamily: fonts.regular, fontSize: 13, color: colors.textSecondary, marginTop: -6 },
   screen: { flex: 1, backgroundColor: colors.background },
   section: { gap: 14, padding: 16, borderRadius: radii.xl, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...shadows.soft },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 17, color: colors.text },

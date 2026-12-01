@@ -190,8 +190,8 @@ export interface PayResult {
   reason?: string;
 }
 
-export async function payOrders(orderIds: string[], channel: PayChannel, phone: string): Promise<PayResult> {
-  const r = await call<{ payin_id: string; status: PayResult['status']; payment_url?: string | null; reason?: string }>({ action: 'pay', order_ids: orderIds, channel, phone });
+export async function payOrders(orderIds: string[], channel: PayChannel, phone: string, returnUrl?: string): Promise<PayResult> {
+  const r = await call<{ payin_id: string; status: PayResult['status']; payment_url?: string | null; reason?: string }>({ action: 'pay', order_ids: orderIds, channel, phone, return_url: returnUrl });
   return { payinId: r.payin_id, status: r.status, paymentUrl: r.payment_url ?? undefined, reason: r.reason };
 }
 
