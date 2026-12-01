@@ -244,7 +244,8 @@ export async function fetchPayouts(storeId: string, env: 'test' | 'live'): Promi
 }
 
 export async function withdraw(storeId: string, amount: number, channel: PayChannel, phone: string) {
-  return call<{ payout_id: string; status: 'paid' | 'processing' | 'failed'; reason?: string }>({ action: 'withdraw', store_id: storeId, amount, channel, phone });
+  // « queued » : le relais ne répond pas, le retrait est gardé et part tout seul dès qu'il revient.
+  return call<{ payout_id: string; status: 'paid' | 'processing' | 'failed' | 'queued'; reason?: string }>({ action: 'withdraw', store_id: storeId, amount, channel, phone });
 }
 
 export async function syncPayouts() {

@@ -19,6 +19,9 @@ const ICONS: Record<string, typeof Bell> = {
   order_paid: Package,
   payout_paid: Wallet,
   payout_failed: TriangleAlert,
+  relay_down: TriangleAlert,
+  relay_up: BadgeCheck,
+  payouts_stuck: Wallet,
 };
 
 /**

@@ -63,7 +63,14 @@ Deno.serve(async (req) => {
     let q = db.from('seller_payouts').select('id, provider_ref, status');
     q = ref ? q.eq('provider_ref', ref) : q.eq('id', callback);
     const { data: po } = await q.maybeSingle();
-    if (po) return json({ ok: true, status: await refreshPayout(po) });
+    if (po) {
+      // Retrait resté « en attente » (réponse perdue) mais bien reçu par FeexPay : on le rattache à sa référence.
+      if (po.status === 'pending' && ref) {
+        await db.rpc('mark_seller_payout_processing', { p_payout_id: po.id, p_ref: ref });
+        return json({ ok: true, status: await refreshPayout({ ...po, provider_ref: ref, status: 'processing' }) });
+      }
+      return json({ ok: true, status: await refreshPayout(po) });
+    }
   }
   // Avis d'une autre application sur le même compte FeexPay : ignoré.
   return json({ ok: true, ignored: true });

@@ -9,9 +9,36 @@ export const ENV: 'test' | 'live' = /^test/i.test(KEY) ? 'test' : 'live';
 const API = KEY.startsWith('test_') ? 'https://sandbox-api.feexpay.me/api' : 'https://api-v2.feexpay.me/api';
 
 // Relais à adresse IP fixe : FeexPay n'accepte les retraits (payouts) que depuis des IP déclarées.
-const RELAY = (Deno.env.get('FEEXPAY_RELAY_URL') ?? '').trim().replace(/\/+$/, '');
-const RELAY_SECRET = (Deno.env.get('FEEXPAY_RELAY_SECRET') ?? '').trim();
-export const HAS_RELAY = !!(RELAY && RELAY_SECRET);
+// Un relais principal (FEEXPAY_RELAY_URL / FEEXPAY_RELAY_SECRET) et, en option, un relais de secours
+// (FEEXPAY_RELAY_URL_2 / FEEXPAY_RELAY_SECRET_2, même secret par défaut). Le premier qui répond est utilisé.
+type Relay = { url: string; secret: string };
+const env = (k: string) => (Deno.env.get(k) ?? '').trim();
+const RELAYS: Relay[] = [
+  { url: env('FEEXPAY_RELAY_URL'), secret: env('FEEXPAY_RELAY_SECRET') },
+  { url: env('FEEXPAY_RELAY_URL_2'), secret: env('FEEXPAY_RELAY_SECRET_2') || env('FEEXPAY_RELAY_SECRET') },
+]
+  .map((r) => ({ ...r, url: r.url.replace(/\/+$/, '') }))
+  .filter((r) => r.url && r.secret);
+export const HAS_RELAY = RELAYS.length > 0;
+export const RELAY_COUNT = RELAYS.length;
+
+async function relayUp(r: Relay) {
+  try {
+    const res = await fetch(`${r.url}/health`, { signal: AbortSignal.timeout(4_000) });
+    await res.body?.cancel();
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** État de chaque relais (pour la surveillance toutes les 5 minutes). */
+export const relayHealth = () => Promise.all(RELAYS.map(async (r, i) => ({ relay: i + 1, ok: await relayUp(r) })));
+
+async function pickRelay() {
+  for (const r of RELAYS) if (await relayUp(r)) return r;
+  return null;
+}
 
 export const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -66,12 +93,21 @@ export function normPhone(p: unknown, country: string) {
   return s.length === c.dial.length + c.digits && s.startsWith(c.dial) ? s : null;
 }
 
-export async function feex(path: string, init?: { method?: string; body?: unknown }) {
-  const viaRelay = ENV === 'live' && HAS_RELAY && path.startsWith('/payouts/');
+export type FeexResult = { ok: boolean; status: number; data: Record<string, unknown>; relayDown?: boolean };
+
+export async function feex(path: string, init?: { method?: string; body?: unknown; idempotencyKey?: string }): Promise<FeexResult> {
   const headers: Record<string, string> = { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
-  if (viaRelay) headers['X-Kotiz-Relay'] = RELAY_SECRET;
+  // Clé anti-doublon FeexPay : renvoyer la même requête ne crée jamais une deuxième transaction.
+  if (init?.idempotencyKey) headers['Idempotency-Key'] = init.idempotencyKey;
+  let base = API;
+  if (ENV === 'live' && HAS_RELAY && path.startsWith('/payouts/')) {
+    const relay = await pickRelay();
+    if (!relay) return { ok: false, status: 0, relayDown: true, data: { message: 'relay_down' } };
+    base = `${relay.url}/api`;
+    headers['X-Kotiz-Relay'] = relay.secret;
+  }
   try {
-    const res = await fetch(`${viaRelay ? `${RELAY}/api` : API}${path}`, {
+    const res = await fetch(`${base}${path}`, {
       method: init?.method ?? 'GET',
       headers,
       body: init?.body ? JSON.stringify(init.body) : undefined,
@@ -120,6 +156,51 @@ export async function refreshPayout(po: { id: string; provider_ref: string | nul
     return 'failed';
   }
   return 'processing';
+}
+
+/**
+ * Envoie (ou renvoie) un retrait vers le Mobile Money du vendeur.
+ * Si le relais ou FeexPay ne répondent pas, le retrait reste « en attente d'envoi » (l'argent reste réservé)
+ * et la tâche planifiée le renvoie plus tard, avec la même clé anti-doublon.
+ */
+export async function sendPayout(po: { id: string; amount: number; fee: number; channel: string; phone: string }): Promise<'paid' | 'processing' | 'failed' | 'queued'> {
+  const ch = CHANNELS[po.channel];
+  if (!ch?.payout) {
+    await db.rpc('settle_seller_payout', { p_payout_id: po.id, p_ok: false, p_ref: null, p_error: 'invalid_channel' });
+    return 'failed';
+  }
+  const { data: claimed } = await db.rpc('claim_payout_attempt', { p_payout_id: po.id });
+  if (claimed !== true) return 'queued';
+
+  const r = await feex(`/payouts/public/${ch.payout}`, {
+    method: 'POST',
+    idempotencyKey: po.id,
+    body: { shop: SHOP, amount: po.amount - po.fee, phoneNumber: Number(po.phone), motif: 'Retrait BoutiQ', callback_info: po.id, ...(ch.network ? { network: ch.network } : {}) },
+  });
+  const ref = (r.data?.reference ?? null) as string | null;
+  const st = String(r.data?.status ?? '').toUpperCase();
+  if (ref && st === 'SUCCESSFUL') {
+    await db.rpc('settle_seller_payout', { p_payout_id: po.id, p_ok: true, p_ref: ref, p_error: null });
+    return 'paid';
+  }
+  if (ref && st === 'FAILED') {
+    await db.rpc('settle_seller_payout', { p_payout_id: po.id, p_ok: false, p_ref: ref, p_error: String(r.data?.reason || 'FAILED') });
+    return 'failed';
+  }
+  if (ref) {
+    await db.rpc('mark_seller_payout_processing', { p_payout_id: po.id, p_ref: ref });
+    return 'processing';
+  }
+  const reason = r.relayDown ? 'relay_down' : String(r.data?.code ?? r.data?.message ?? `HTTP ${r.status}`).slice(0, 200);
+  // Relais arrêté, réseau, adresse IP refusée, FeexPay indisponible : on garde le retrait et on réessaie.
+  const retry = r.relayDown || r.status === 0 || [401, 403, 408, 409, 425, 429].includes(r.status) || r.status >= 500;
+  if (retry) {
+    await db.from('seller_payouts').update({ last_error: reason }).eq('id', po.id);
+    return 'queued';
+  }
+  // Demande refusée par FeexPay (numéro, montant…) : le montant revient dans le portefeuille.
+  await db.rpc('settle_seller_payout', { p_payout_id: po.id, p_ok: false, p_ref: null, p_error: reason });
+  return 'failed';
 }
 
 export const cors = {

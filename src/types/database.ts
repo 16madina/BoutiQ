@@ -75,11 +75,14 @@ export type Database = {
       seller_payouts: {
         Row: {
           amount: number;
+          attempts: number;
           channel: string;
           created_at: string;
           environment: string;
           failure_reason: string | null;
           fee: number;
+          last_attempt_at: string | null;
+          last_error: string | null;
           id: string;
           phone: string;
           provider_ref: string | null;

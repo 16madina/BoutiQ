@@ -17,7 +17,7 @@ import { formatFCFA } from '@/utils/format';
 import { haptics } from '@/utils/haptics';
 
 const STATUS: Record<Payout['status'], { label: string; bg: keyof typeof colors; fg: keyof typeof colors }> = {
-  pending: { label: 'En préparation', bg: 'tint', fg: 'cognac' },
+  pending: { label: 'En attente d’envoi', bg: 'tint', fg: 'cognac' },
   processing: { label: 'En cours d’envoi', bg: 'tint', fg: 'cognac' },
   paid: { label: 'Envoyé', bg: 'successBg', fg: 'success' },
   failed: { label: 'Échoué', bg: 'dangerBg', fg: 'promo' },
@@ -103,7 +103,9 @@ export default function WalletScreen() {
           ? `${formatFCFA(received)} envoyés sur votre Mobile Money.`
           : r.status === 'failed'
             ? 'Le retrait n’a pas pu être envoyé. Le montant est resté dans votre portefeuille.'
-            : 'Retrait en cours d’envoi. Vous serez prévenu dès qu’il arrive.',
+            : r.status === 'queued'
+              ? 'Retrait enregistré. Il part automatiquement dans quelques minutes, vous serez prévenu à l’arrivée.'
+              : 'Retrait en cours d’envoi. Vous serez prévenu dès qu’il arrive.',
       );
       await load();
     } catch (e) {

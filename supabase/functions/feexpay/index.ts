@@ -1,7 +1,7 @@
 // Paiements BoutiQ via FeexPay : payer une commande (Mobile Money), suivre le paiement,
 // retirer l'argent du portefeuille vendeur vers son Mobile Money.
 // Tant que les vrais paiements ne sont pas ouverts (app_config « payments ».live_enabled), seules les clés de test passent.
-import { CHANNELS, cors, db, ENV, feex, feexCountry, HAS_RELAY, json, KEY, normPhone, paymentsSettings, refreshPayin, refreshPayout, SHOP } from '../_shared/feexpay.ts';
+import { CHANNELS, cors, db, ENV, feex, feexCountry, HAS_RELAY, json, KEY, normPhone, paymentsSettings, RELAY_COUNT, refreshPayin, refreshPayout, relayHealth, sendPayout, SHOP } from '../_shared/feexpay.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,10 +15,45 @@ Deno.serve(async (req) => {
 
   // État du service, sans connexion : l'application l'utilise pour afficher ou non le paiement en ligne.
   if (action === 'env') {
-    return json({ configured, env: ENV, live_enabled: settings.liveEnabled, available: configured && (ENV === 'test' || settings.liveEnabled), relay: HAS_RELAY, payout_fee_rate: settings.payoutFeeRate, channels: Object.entries(CHANNELS).map(([id, c]) => ({ id, label: c.label, country: c.country, payin: !!c.payin, payout: !!c.payout })) });
+    return json({ configured, env: ENV, live_enabled: settings.liveEnabled, available: configured && (ENV === 'test' || settings.liveEnabled), relay: HAS_RELAY, relays: RELAY_COUNT, payout_fee_rate: settings.payoutFeeRate, channels: Object.entries(CHANNELS).map(([id, c]) => ({ id, label: c.label, country: c.country, payin: !!c.payin, payout: !!c.payout })) });
+  }
+
+  // Tâche planifiée (toutes les 5 minutes, base Supabase) : relance les retraits en attente,
+  // suit les envois et les paiements, surveille le relais et prévient la modération en cas de panne.
+  if (action === 'cron') {
+    const { data: tokenOk } = await db.rpc('check_cron_token', { p_token: req.headers.get('x-cron-token') ?? '' });
+    if (tokenOk !== true) return json({ error: 'unauthorized' }, 401);
+    // Le relais est surveillé dès qu'il est renseigné, même avant les clés FeexPay (Kotiz l'utilise aussi).
+    const health = HAS_RELAY ? await relayHealth() : [];
+    const relayOk = health.length === 0 || health.some((h) => h.ok);
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+    const sent: string[] = [];
+    if (!configured) {
+      await db.rpc('relay_health_report', { p_ok: relayOk, p_stuck: 0, p_detail: JSON.stringify(health) });
+      return json({ relay_ok: relayOk, relays: health, configured: false });
+    }
+    if (relayOk && (ENV === 'test' || settings.liveEnabled)) {
+      const { data: queued } = await db.from('seller_payouts').select('id, amount, fee, channel, phone')
+        .eq('status', 'pending').eq('environment', ENV).lt('created_at', ago(60_000)).order('created_at').limit(15);
+      for (const po of queued ?? []) sent.push(await sendPayout(po));
+    }
+    const { data: processing } = await db.from('seller_payouts').select('id, provider_ref, status')
+      .eq('status', 'processing').eq('environment', ENV).order('created_at').limit(15);
+    for (const po of processing ?? []) await refreshPayout(po);
+    const { data: payins } = await db.from('payins').select('id, provider_ref, status')
+      .eq('status', 'pending').eq('environment', ENV).not('provider_ref', 'is', null)
+      .lt('created_at', ago(2 * 60_000)).gt('created_at', ago(24 * 3600_000)).limit(15);
+    for (const p of payins ?? []) await refreshPayin(p);
+    const { count: stuck } = await db.from('seller_payouts').select('id', { count: 'exact', head: true })
+      .eq('status', 'pending').eq('environment', ENV).lt('created_at', ago(30 * 60_000));
+
+    await db.rpc('relay_health_report', { p_ok: relayOk, p_stuck: stuck ?? 0, p_detail: JSON.stringify(health) });
+    return json({ relay_ok: relayOk, relays: health, payouts_sent: sent, processing: processing?.length ?? 0, payins: payins?.length ?? 0, stuck: stuck ?? 0 });
   }
 
   if (!configured) return json({ error: 'not_configured' }, 503);
+
   if (ENV === 'live' && !settings.liveEnabled) return json({ error: 'live_disabled' }, 403);
 
   const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '');
@@ -53,6 +88,7 @@ Deno.serve(async (req) => {
 
     const r = await feex(`/transactions/public/requesttopay/${ch.payin}`, {
       method: 'POST',
+      idempotencyKey: payin.id,
       body: { shop: SHOP, amount: total, phoneNumber: Number(phone), description: 'Commande BoutiQ', callback_info: payin.id },
     });
     const ref = (r.data?.reference ?? r.data?.order_id ?? null) as string | null;
@@ -109,23 +145,9 @@ Deno.serve(async (req) => {
       return json({ error: /Solde insuffisant/.test(msg) ? 'insufficient_balance' : /minimum/.test(msg) ? 'amount_too_low' : /introuvable/.test(msg) ? 'forbidden' : 'db_error' }, 400);
     }
 
-    const r = await feex(`/payouts/public/${ch.payout}`, {
-      method: 'POST',
-      body: { shop: SHOP, amount: amount - fee, phoneNumber: Number(phone), motif: 'Retrait BoutiQ', callback_info: payoutId, ...(ch.network ? { network: ch.network } : {}) },
-    });
-    const ref = (r.data?.reference ?? null) as string | null;
-    const st = String(r.data?.status ?? '').toUpperCase();
-    if (st === 'SUCCESSFUL') {
-      await db.rpc('settle_seller_payout', { p_payout_id: payoutId, p_ok: true, p_ref: ref, p_error: null });
-      return json({ payout_id: payoutId, status: 'paid' });
-    }
-    if (!ref || st === 'FAILED') {
-      const reason = String(r.data?.reason ?? r.data?.code ?? r.data?.message ?? `HTTP ${r.status}`);
-      await db.rpc('settle_seller_payout', { p_payout_id: payoutId, p_ok: false, p_ref: ref, p_error: reason });
-      return json({ payout_id: payoutId, status: 'failed', reason });
-    }
-    await db.rpc('mark_seller_payout_processing', { p_payout_id: payoutId, p_ref: ref });
-    return json({ payout_id: payoutId, status: 'processing' });
+    // Envoi vers le Mobile Money ; si le relais ne répond pas, le retrait part tout seul plus tard.
+    const status = await sendPayout({ id: payoutId as string, amount, fee, channel, phone });
+    return json({ payout_id: payoutId, status });
   }
 
   // Met à jour les retraits encore en cours de la boutique.
