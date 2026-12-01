@@ -11,6 +11,7 @@ import { channelLabel, countryPayments, dayTime, fetchWallet, fetchWalletHistory
 import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { PayChannelPicker } from '@/components/PayChannelPicker';
 import { FormField } from '@/components/seller/FormField';
 import { StoreSheet } from '@/components/storefront/StoreSheet';
 import { useSeller } from '@/store/useSeller';
@@ -392,26 +393,7 @@ export default function WalletScreen() {
         />
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>Recevoir sur</Text>
-          <View style={styles.chips}>
-            {pay.payoutChannels.map((m) => {
-              const active = channel === m.id;
-              return (
-                <Pressable
-                  key={m.id}
-                  onPress={() => {
-                    haptics.selection();
-                    setChannel(m.id);
-                  }}
-                  style={[styles.chip, active && { borderColor: colors.text, borderWidth: 2 }]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: active }}
-                >
-                  <View style={[styles.dot, { backgroundColor: m.color }]} />
-                  <Text style={styles.chipText}>{m.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <PayChannelPicker channels={pay.payoutChannels} selected={channel} onSelect={setChannel} />
         </View>
         <FormField label="Numéro" required value={phone} onChangeText={(t) => setPhone(localNumber(t, pay.dial))} keyboardType="phone-pad" placeholder={pay.example} prefix={<Text style={styles.suffix}>{pay.dial}</Text>} hint="Votre propre numéro Mobile Money, celui qui reçoit l’argent." />
         {formError ? <Text style={styles.error}>{formError}</Text> : null}
@@ -581,8 +563,4 @@ const styles = StyleSheet.create({
   helpText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSecondary },
   label: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   suffix: { fontFamily: fonts.semibold, fontSize: 14, color: colors.textSecondary },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 14, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  dot: { width: 14, height: 14, borderRadius: 7 },
-  chipText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
 });

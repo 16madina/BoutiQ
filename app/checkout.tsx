@@ -13,6 +13,7 @@ import { useRemoteCatalog } from '@/api/remoteCatalog';
 import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { PayChannelPicker } from '@/components/PayChannelPicker';
 import { FormField } from '@/components/seller/FormField';
 import { useAuth } from '@/store/useAuth';
 import { useProfile } from '@/store/useProfile';
@@ -340,26 +341,7 @@ export default function CheckoutScreen() {
               />
               {payment === 'online' && (
                 <Animated.View entering={FadeIn} style={{ gap: 10 }}>
-                  <View style={styles.providers}>
-                    {payChannels.map((m) => {
-                      const active = payChannel === m.id;
-                      return (
-                        <Pressable
-                          key={m.id}
-                          onPress={() => {
-                            haptics.selection();
-                            setPayChannel(m.id);
-                          }}
-                          style={[styles.provider, active && { borderColor: colors.text, borderWidth: 2 }]}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: active }}
-                        >
-                          <View style={[styles.providerDot, { backgroundColor: m.color }]} />
-                          <Text style={styles.providerText}>{m.label}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                  <PayChannelPicker channels={payChannels} selected={payChannel} onSelect={setPayChannel} />
                   {err('payChannel') ? <Text style={styles.error}>{err('payChannel')}</Text> : null}
                   <FormField
                     label="Numéro qui paie"
@@ -391,25 +373,12 @@ export default function CheckoutScreen() {
             sub="Wave, Orange Money, MTN ou Moov, au moment de la livraison."
           />
           {payment === 'mobile_money' && (
-            <Animated.View entering={FadeIn} style={styles.providers}>
-              {MOBILE_MONEY.map((m) => {
-                const active = provider === m.id;
-                return (
-                  <Pressable
-                    key={m.id}
-                    onPress={() => {
-                      haptics.selection();
-                      setProvider(m.id);
-                    }}
-                    style={[styles.provider, active && { borderColor: colors.text, borderWidth: 2 }]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <View style={[styles.providerDot, { backgroundColor: m.color }]} />
-                    <Text style={styles.providerText}>{m.label}</Text>
-                  </Pressable>
-                );
-              })}
+            <Animated.View entering={FadeIn}>
+              <PayChannelPicker
+                channels={MOBILE_MONEY.map((m) => ({ ...m, country: '', payin: true, payout: false }))}
+                selected={provider}
+                onSelect={(id) => setProvider(id as MobileMoney)}
+              />
             </Animated.View>
           )}
           {err('provider') ? <Text style={styles.error}>{err('provider')}</Text> : null}
@@ -557,9 +526,6 @@ const styles = StyleSheet.create({
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.sand, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: colors.text },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text },
-  providers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  provider: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 14, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  providerDot: { width: 14, height: 14, borderRadius: 7 },
   providerText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   trust: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: radii.md, backgroundColor: colors.successBg },
   trustText: { flex: 1, fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.successText },

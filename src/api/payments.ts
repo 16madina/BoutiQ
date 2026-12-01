@@ -53,7 +53,7 @@ export const PAY_CHANNELS: PayChannelInfo[] = [
   { id: 'moov_bj', label: 'Moov Money', color: MOOV, country: 'BJ', payin: true, payout: true },
   { id: 'celtiis_bj', label: 'Celtiis Cash', color: '#00A651', country: 'BJ', payin: true, payout: true },
   // Togo
-  { id: 'togocom_tg', label: 'T-Money', color: '#FFD200', country: 'TG', payin: true, payout: true },
+  { id: 'togocom_tg', label: 'T-Money (Yas)', color: '#FFD200', country: 'TG', payin: true, payout: true },
   { id: 'moov_tg', label: 'Flooz (Moov)', color: MOOV, country: 'TG', payin: true, payout: true },
   // Burkina Faso (Orange Money demande un code OTP : pas encore proposé)
   { id: 'wave_bf', label: 'Wave', color: WAVE, country: 'BF', payin: true, payout: false },
