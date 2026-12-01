@@ -10,6 +10,8 @@ import { colors, fonts, radii, spacing, typography } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { normalize } from '@/utils/format';
 
+const OTHER = '__other_city__';
+
 type Option = { value: string; label: string; caption?: string; emoji?: string };
 
 const TITLES: Record<PickerKind, string> = {
@@ -39,24 +41,47 @@ export default function SelectSheet() {
   const custom = usePicker((s) => s.options);
   const choose = usePicker((s) => s.choose);
   const [q, setQ] = useState('');
+  // Ville absente de la liste : on la garde, puis on demande son pays (tous les pays du monde).
+  const [otherCity, setOtherCity] = useState<string | null>(null);
+  const listKind: PickerKind = otherCity ? 'country' : kind;
 
-  const all = useMemo(() => optionsFor(kind, custom), [kind, custom]);
+  const all = useMemo(() => optionsFor(listKind, custom), [listKind, custom]);
   const options = useMemo(() => {
     const n = normalize(q);
-    return n ? all.filter((o) => normalize(`${o.label} ${o.caption ?? ''}`).includes(n)) : all;
-  }, [all, q]);
+    const found = n ? all.filter((o) => normalize(`${o.label} ${o.caption ?? ''}`).includes(n)) : all;
+    const typed = q.trim();
+    if (kind === 'city' && !otherCity && typed.length >= 2 && !found.some((o) => normalize(o.label) === n)) {
+      return [...found, { value: OTHER, label: `Autre ville : « ${typed} »`, caption: 'Choisir ensuite son pays', emoji: '📍' }];
+    }
+    return found;
+  }, [all, q, kind, otherCity]);
   const searchable = all.length > 8;
+
+  const pick = (value: string) => {
+    haptics.selection();
+    if (value === OTHER) {
+      setOtherCity(q.trim().replace(/\s+/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+      setQ('');
+      return;
+    }
+    if (otherCity) {
+      const country = COUNTRIES.find((c) => c.code === value)?.name ?? value;
+      choose(`${otherCity}|${country}`);
+      return;
+    }
+    choose(value);
+  };
 
   return (
     <View style={styles.sheet}>
-      <Text style={[typography.h2, styles.title]}>{TITLES[kind]}</Text>
+      <Text style={[typography.h2, styles.title]}>{otherCity ? `Pays de ${otherCity}` : TITLES[kind]}</Text>
       {searchable && (
         <View style={styles.search}>
           <Search size={18} color={colors.textSecondary} strokeWidth={1.8} />
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="Rechercher…"
+            placeholder={kind === 'city' && !otherCity ? 'Rechercher ou écrire votre ville…' : 'Rechercher…'}
             placeholderTextColor={colors.textMuted}
             selectionColor={colors.caramel}
             style={styles.searchInput}
@@ -69,13 +94,10 @@ export default function SelectSheet() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: 40 }}
         renderItem={({ item }) => {
-          const active = item.value === selected || (kind === 'city' && selected === item.value.split('|')[0]);
+          const active = !otherCity && (item.value === selected || (kind === 'city' && selected === item.value.split('|')[0]));
           return (
             <Pressable
-              onPress={() => {
-                haptics.selection();
-                choose(item.value);
-              }}
+              onPress={() => pick(item.value)}
               style={({ pressed }) => [styles.row, active && styles.rowActive, pressed && { opacity: 0.7 }]}
               accessibilityRole="radio"
               accessibilityState={{ selected: active }}

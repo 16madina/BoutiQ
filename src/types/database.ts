@@ -72,6 +72,26 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      seller_payouts: {
+        Row: {
+          amount: number;
+          channel: string;
+          created_at: string;
+          environment: string;
+          failure_reason: string | null;
+          fee: number;
+          id: string;
+          phone: string;
+          provider_ref: string | null;
+          requested_by: string | null;
+          settled_at: string | null;
+          status: 'pending' | 'processing' | 'paid' | 'failed';
+          store_id: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       ad_events: {
         Row: { campaign_id: string; created_at: string; id: number; kind: string; user_id: string | null };
         Insert: never;
@@ -180,6 +200,10 @@ export type Database = {
           delivery_phone: string | null;
           discount: number;
           id: string;
+          paid_at: string | null;
+          paid_env: string | null;
+          payin_id: string | null;
+          payment_status: 'none' | 'awaiting' | 'paid' | 'refund_due' | 'refunded';
           mobile_money_provider: string | null;
           note: string | null;
           payment_method: Enums['payment_method'];
@@ -432,6 +456,9 @@ export type Database = {
       };
       admin_review_store: { Args: { p_store_id: string; p_decision: Enums['store_status']; p_reason?: string }; Returns: undefined };
       is_admin: { Args: Record<string, never>; Returns: boolean };
+      seller_wallet: { Args: { p_store_id: string; p_env?: string }; Returns: { pending: number; available: number; withdrawn: number; in_progress: number }[] };
+      register_push_token: { Args: { p_token: string; p_platform?: string }; Returns: undefined };
+      unregister_push_token: { Args: { p_token: string }; Returns: undefined };
       track_ad_event: { Args: { p_campaign_id: string; p_kind: string }; Returns: undefined };
       admin_review_campaign: { Args: { p_campaign_id: string; p_status: 'pending_review' | 'active' | 'paused' | 'rejected' | 'ended'; p_reason?: string }; Returns: undefined };
       delete_my_account: { Args: Record<string, never>; Returns: undefined };
@@ -480,7 +507,7 @@ export type Database = {
     Enums: {
       app_space: 'buyer' | 'seller';
       order_status: 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
-      payment_method: 'cash_on_delivery' | 'mobile_money';
+      payment_method: 'cash_on_delivery' | 'mobile_money' | 'online';
       product_status: 'draft' | 'published' | 'hidden';
       seller_type: 'individual' | 'business';
       store_status: 'draft' | 'pending_review' | 'verified' | 'rejected' | 'suspended';

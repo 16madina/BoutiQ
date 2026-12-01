@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { BadgeCheck, Bell, Megaphone, Package, Sparkles, TriangleAlert, Truck } from 'lucide-react-native';
+import { BadgeCheck, Bell, Megaphone, Package, Sparkles, TriangleAlert, Truck, Wallet } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
@@ -16,6 +16,9 @@ const ICONS: Record<string, typeof Bell> = {
   store_rejected: TriangleAlert,
   ad_active: Megaphone,
   ad_rejected: TriangleAlert,
+  order_paid: Package,
+  payout_paid: Wallet,
+  payout_failed: TriangleAlert,
 };
 
 /**
@@ -48,6 +51,8 @@ export function NotificationsList({ bottomInset = 32 }: { bottomInset?: number }
     if (n.kind === 'store_verified' || n.kind === 'store_rejected') router.push('/verification');
     // Décision sur une annonce : le vendeur retrouve le détail dans « Publicité et visibilité ».
     else if (n.kind === 'ad_active' || n.kind === 'ad_rejected') router.push('/ads');
+    // Retrait envoyé ou échoué : le détail est dans le portefeuille.
+    else if (n.kind === 'payout_paid' || n.kind === 'payout_failed') router.push('/wallet');
     else if (n.orderId) router.push({ pathname: '/order/[id]', params: { id: n.orderId } });
     else if (n.productId) router.push({ pathname: '/product/[id]', params: { id: n.productId } });
     else if (n.storeId) {

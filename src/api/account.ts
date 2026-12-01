@@ -132,6 +132,8 @@ export interface Order {
   promoCode?: string;
   commission: number;
   paymentMethod: PaymentMethod;
+  /** Paiement en ligne : « awaiting » (en attente), « paid », « refund_due »… ; « none » pour un paiement à la livraison. */
+  paymentStatus: 'none' | 'awaiting' | 'paid' | 'refund_due' | 'refunded';
   mobileMoney?: MobileMoney;
   delivery: { name: string; phone: string; city: string; address?: string };
   note?: string;
@@ -163,6 +165,7 @@ function toOrder(r: OrderRow, userId: string, storeOwnerOf: Set<string>): Order 
     promoCode: r.promo_code ?? undefined,
     commission: r.commission,
     paymentMethod: r.payment_method,
+    paymentStatus: r.payment_status ?? 'none',
     mobileMoney: (r.mobile_money_provider as MobileMoney) ?? undefined,
     delivery: { name: r.delivery_name ?? '', phone: r.delivery_phone ?? '', city: r.delivery_city ?? '', address: r.delivery_address ?? undefined },
     note: r.note ?? undefined,
@@ -205,7 +208,8 @@ export async function fetchStoreOrders(storeId: string): Promise<Order[]> {
   if (!supabase) return [];
   const user = await currentUser();
   if (!user) return [];
-  const rows = ok(await supabase.from('orders').select('*, order_items(*)').eq('store_id', storeId).order('created_at', { ascending: false })) as unknown as OrderRow[];
+  // Commandes payées en ligne dont le paiement n'est pas encore arrivé : pas encore pour le vendeur.
+  const rows = ok(await supabase.from('orders').select('*, order_items(*)').eq('store_id', storeId).neq('payment_status', 'awaiting').order('created_at', { ascending: false })) as unknown as OrderRow[];
   return rows.map((r) => toOrder(r, user.id, new Set([storeId])));
 }
 
@@ -237,6 +241,8 @@ export interface CartGroup {
   storeKey: string;
   storeName: string;
   remoteId?: string;
+  /** Pays de la boutique (le paiement en ligne n'est ouvert que dans certains pays). */
+  country?: string;
   state: CartGroupState;
   lines: (CartLine & { name: string; unitPrice: number; imageUri?: string })[];
   total: number;
@@ -257,7 +263,7 @@ export function groupCart(cart: CartLine[], ownSlug?: string): CartGroup[] {
     if (!group) {
       const state: CartGroupState =
         product.storeId === ownSlug ? 'own' : !store?.remoteId || !UUID.test(product.id) ? 'demo' : product.salesEnabled ? 'orderable' : 'unverified';
-      group = { storeKey: product.storeId, storeName: store?.name ?? 'Boutique', remoteId: store?.remoteId, state, lines: [], total: 0 };
+      group = { storeKey: product.storeId, storeName: store?.name ?? 'Boutique', remoteId: store?.remoteId, country: store?.country, state, lines: [], total: 0 };
       groups.set(product.storeId, group);
     }
     group.lines.push({ ...line, name: product.name, unitPrice, imageUri: productImageUri(product, 84, 1) });

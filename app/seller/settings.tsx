@@ -6,6 +6,7 @@ import {
   LayoutList,
   Link2,
   Megaphone,
+  Wallet,
   MessageCircle,
   Palette,
   Share2,
@@ -166,6 +167,14 @@ export default function SellerSettings() {
               onPress={() => customize('vedettes')}
               last
             />
+          </View>
+        </View>
+
+        {/* Argent */}
+        <View style={{ gap: 10 }}>
+          <Text style={typography.h3}>Mon argent</Text>
+          <View style={styles.list}>
+            <Row icon={Wallet} title="Portefeuille" detail="Ventes payées en ligne, retraits vers Mobile Money" onPress={() => router.push('/wallet')} last />
           </View>
         </View>
 

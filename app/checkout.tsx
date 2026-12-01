@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { Banknote, CircleCheck, ShieldCheck, Smartphone, TicketPercent, TriangleAlert } from 'lucide-react-native';
+import { Banknote, CircleCheck, CreditCard, ShieldCheck, Smartphone, TicketPercent, TriangleAlert } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { groupCart, MOBILE_MONEY, placeOrders, saveProfile, type MobileMoney, type PaymentMethod } from '@/api/account';
+import { groupCart, MOBILE_MONEY, placeOrders, saveProfile, setOrderStatus, type MobileMoney, type PaymentMethod } from '@/api/account';
+import { channelLabel, countryPayments, mobileMoneyPhoneOk, payinStatus, payOrders, usePaymentService, type PayChannel } from '@/api/payments';
 import { checkPromoCode, cleanPromoCode, type PromoCheck } from '@/api/promo';
 import { useRemoteCatalog } from '@/api/remoteCatalog';
 import { EmptyState } from '@/components/EmptyState';
@@ -99,11 +100,71 @@ export default function CheckoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
 
+  // Paiement en ligne (FeexPay) : proposé si le service est ouvert et que toutes les boutiques sont dans un pays couvert.
+  const service = usePaymentService((s) => s.service);
+  const loadService = usePaymentService((s) => s.load);
+  useEffect(() => {
+    loadService();
+  }, [loadService]);
+  // Les réseaux proposés sont ceux du pays des boutiques (Wave et Orange au Sénégal, MTN et Moov au Bénin…).
+  const payCountry = countryPayments(groups[0]?.country);
+  const sameCountry = groups.every((g) => countryPayments(g.country).code === payCountry.code);
+  const canPayOnline = !!service?.available && groups.length > 0 && payCountry.provider === 'feexpay' && sameCountry;
+  const payChannels = payCountry.payinChannels;
+  const [payChannel, setPayChannel] = useState<PayChannel | undefined>();
+  const [payPhone, setPayPhone] = useState(profile.phone);
+  const [paying, setPaying] = useState<{ payinId: string; url?: string; redirect: boolean; ids: string[] } | null>(null);
+  const [paidOnline, setPaidOnline] = useState(false);
+
+  // Suivi du paiement : on demande le statut toutes les 4 secondes, au plus 4 minutes.
+  useEffect(() => {
+    if (!paying) return;
+    let stop = false;
+    let tries = 0;
+    const tick = async () => {
+      if (stop) return;
+      tries += 1;
+      try {
+        const r = await payinStatus(paying.payinId);
+        if (r.status === 'succeeded') {
+          removeLines(groups.flatMap((g) => g.lines));
+          groups.forEach((g) => setPromoCode(g.storeKey, null));
+          haptics.success();
+          setPaidOnline(true);
+          setDone(paying.ids.length);
+          setPaying(null);
+          return;
+        }
+        if (r.status === 'failed') {
+          haptics.medium();
+          setError('Le paiement n’a pas abouti. La commande est annulée : vous pouvez réessayer.');
+          setPaying(null);
+          return;
+        }
+      } catch {
+        // Réseau instable : on réessaie au prochain tour.
+      }
+      if (tries < 60) setTimeout(tick, 4000);
+      else {
+        setError('Le paiement est toujours en attente. Vous le retrouverez dans vos commandes dès qu’il sera validé.');
+        setPaying(null);
+      }
+    };
+    const t = setTimeout(tick, 4000);
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paying?.payinId]);
+
   const errors = {
     name: name.trim().length < 2 ? 'Indiquez votre nom.' : null,
     phone: phone.replace(/\D/g, '').length < 8 ? 'Indiquez un numéro joignable.' : null,
     city: city.trim().length < 2 ? 'Indiquez votre ville.' : null,
     provider: payment === 'mobile_money' && !provider ? 'Choisissez votre service Mobile Money.' : null,
+    payChannel: payment === 'online' && !payChannel ? 'Choisissez votre service Mobile Money.' : null,
+    payPhone: payment === 'online' && !mobileMoneyPhoneOk(payCountry, payPhone) ? `Numéro Mobile Money : ${payCountry.digits} chiffres, par exemple ${payCountry.example}.` : null,
   };
   const valid = !Object.values(errors).some(Boolean);
   const err = (k: keyof typeof errors) => (showErrors ? errors[k] : null);
@@ -120,9 +181,33 @@ export default function CheckoutScreen() {
     setError(null);
     try {
       const ids = await placeOrders(groups, { name: name.trim(), phone: phone.trim(), city: city.trim(), address: address.trim() || undefined }, payment, provider, note.trim(), Object.fromEntries(Object.entries(applied).map(([key, promo]) => [key, promo.code])));
+      saveProfile({ fullName: name.trim(), phone: phone.trim(), city: city.trim(), address: address.trim() }).catch(() => {});
+      if (payment === 'online' && payChannel) {
+        // Commandes créées « en attente de paiement » : on lance le paiement Mobile Money.
+        let r;
+        try {
+          r = await payOrders(ids, payChannel, payPhone);
+        } catch (e) {
+          // Paiement impossible à lancer : les commandes sont annulées (le stock est rendu).
+          await Promise.allSettled(ids.map((id) => setOrderStatus(id, 'cancelled')));
+          throw e;
+        }
+        if (r.status === 'failed') throw new Error('Le paiement a été refusé. Vérifiez votre numéro et votre solde, puis réessayez.');
+        const redirect = !!r.paymentUrl;
+        if (r.status === 'succeeded') {
+          removeLines(groups.flatMap((g) => g.lines));
+          groups.forEach((g) => setPromoCode(g.storeKey, null));
+          haptics.success();
+          setPaidOnline(true);
+          setDone(ids.length);
+          return;
+        }
+        setPaying({ payinId: r.payinId, url: r.paymentUrl, redirect, ids });
+        if (r.paymentUrl) Linking.openURL(r.paymentUrl).catch(() => {});
+        return;
+      }
       removeLines(groups.flatMap((g) => g.lines));
       groups.forEach((g) => setPromoCode(g.storeKey, null));
-      saveProfile({ fullName: name.trim(), phone: phone.trim(), city: city.trim(), address: address.trim() }).catch(() => {});
       haptics.success();
       setDone(ids.length);
     } catch (e) {
@@ -141,15 +226,45 @@ export default function CheckoutScreen() {
           <View style={styles.doneIcon}>
             <CircleCheck size={40} color={colors.success} strokeWidth={1.8} />
           </View>
-          <Text style={styles.doneTitle}>{done > 1 ? `${done} commandes envoyées !` : 'Commande envoyée !'}</Text>
+          <Text style={styles.doneTitle}>{paidOnline ? 'Paiement reçu !' : done > 1 ? `${done} commandes envoyées !` : 'Commande envoyée !'}</Text>
           <Text style={styles.doneText}>
-            Le vendeur va confirmer et vous livrer. Vous payez à la réception. Touchez « J’ai reçu ma commande » une fois livré.
+            {paidOnline
+              ? 'Votre commande est payée. Le vendeur la prépare et vous livre. Touchez « J’ai reçu ma commande » une fois livré.'
+              : 'Le vendeur va confirmer et vous livrer. Vous payez à la réception. Touchez « J’ai reçu ma commande » une fois livré.'}
           </Text>
         </Animated.View>
         <View style={{ alignSelf: 'stretch', gap: 10 }}>
           <PrimaryButton label="Suivre ma commande" onPress={() => router.replace('/orders')} variant="caramel" style={{ height: 56 }} />
           <Text style={styles.link} onPress={() => router.replace('/')} accessibilityRole="button">
             Continuer mes achats
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  // Paiement lancé : le client valide sur son téléphone (MTN, Moov) ou dans l'appli de l'opérateur (Wave, Orange).
+  if (paying) {
+    const label = payChannel ? channelLabel(payChannel) : 'Mobile Money';
+    return (
+      <View style={[styles.screen, styles.done, { paddingTop: insets.top + 70, paddingBottom: insets.bottom + 24 }]}>
+        <Animated.View entering={FadeInDown.duration(380)} style={{ alignItems: 'center', gap: 14 }}>
+          <View style={[styles.doneIcon, { backgroundColor: colors.tint }]}>
+            <ActivityIndicator color={colors.caramel} size="large" />
+          </View>
+          <Text style={styles.doneTitle}>Paiement en cours</Text>
+          <Text style={styles.doneText}>
+            {paying.redirect
+              ? `Terminez le paiement dans ${label}, puis revenez ici. La page se met à jour toute seule.`
+              : `Validez le paiement de ${formatFCFA(total)} sur votre téléphone (${label}). La page se met à jour toute seule.`}
+          </Text>
+        </Animated.View>
+        <View style={{ alignSelf: 'stretch', gap: 10 }}>
+          {paying.url ? (
+            <PrimaryButton label={`Ouvrir ${label}`} onPress={() => Linking.openURL(paying.url!).catch(() => {})} variant="caramel" style={{ height: 56 }} />
+          ) : null}
+          <Text style={styles.link} onPress={() => router.replace('/orders')} accessibilityRole="button">
+            Voir mes commandes
           </Text>
         </View>
       </View>
@@ -178,6 +293,53 @@ export default function CheckoutScreen() {
         </Section>
 
         <Section title="Paiement">
+          {canPayOnline ? (
+            <>
+              <Choice
+                active={payment === 'online'}
+                onPress={() => setPayment('online')}
+                icon={<CreditCard size={22} color={colors.cognac} strokeWidth={1.8} />}
+                title="Payer maintenant"
+                sub={service?.env === 'test' ? 'Mobile Money, en mode test : aucun argent réel.' : `${payChannels.map((c) => c.label).join(', ')}, en toute sécurité.`}
+              />
+              {payment === 'online' && (
+                <Animated.View entering={FadeIn} style={{ gap: 10 }}>
+                  <View style={styles.providers}>
+                    {payChannels.map((m) => {
+                      const active = payChannel === m.id;
+                      return (
+                        <Pressable
+                          key={m.id}
+                          onPress={() => {
+                            haptics.selection();
+                            setPayChannel(m.id);
+                          }}
+                          style={[styles.provider, active && { borderColor: colors.text, borderWidth: 2 }]}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <View style={[styles.providerDot, { backgroundColor: m.color }]} />
+                          <Text style={styles.providerText}>{m.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {err('payChannel') ? <Text style={styles.error}>{err('payChannel')}</Text> : null}
+                  <FormField
+                    label="Numéro qui paie"
+                    required
+                    value={payPhone}
+                    onChangeText={setPayPhone}
+                    keyboardType="phone-pad"
+                    placeholder={payCountry.example}
+                    prefix={<Text style={styles.providerText}>{payCountry.dial}</Text>}
+                    hint="Le numéro du compte Mobile Money qui va payer."
+                    error={err('payPhone')}
+                  />
+                </Animated.View>
+              )}
+            </>
+          ) : null}
           <Choice
             active={payment === 'cash_on_delivery'}
             onPress={() => setPayment('cash_on_delivery')}
@@ -217,7 +379,11 @@ export default function CheckoutScreen() {
           {err('provider') ? <Text style={styles.error}>{err('provider')}</Text> : null}
           <View style={styles.trust}>
             <ShieldCheck size={18} color={colors.success} strokeWidth={1.8} />
-            <Text style={styles.trustText}>Vous ne payez rien maintenant. La vente est confirmée au vendeur quand vous touchez « J’ai reçu ma commande ».</Text>
+            <Text style={styles.trustText}>
+              {payment === 'online'
+                ? 'Votre argent est gardé par BoutiQ et versé au vendeur seulement quand vous touchez « J’ai reçu ma commande ».'
+                : 'Vous ne payez rien maintenant. La vente est confirmée au vendeur quand vous touchez « J’ai reçu ma commande ».'}
+            </Text>
           </View>
         </Section>
 
@@ -308,7 +474,7 @@ export default function CheckoutScreen() {
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
-        <PrimaryButton label={busy ? 'Envoi de la commande…' : `Confirmer la commande · ${formatFCFA(total)}`} onPress={confirm} disabled={busy} variant="caramel" style={{ height: 58 }} />
+        <PrimaryButton label={busy ? 'Envoi de la commande…' : payment === 'online' ? `Payer ${formatFCFA(total)}` : `Confirmer la commande · ${formatFCFA(total)}`} onPress={confirm} disabled={busy} variant="caramel" style={{ height: 58 }} />
       </View>
     </KeyboardAvoidingView>
   );

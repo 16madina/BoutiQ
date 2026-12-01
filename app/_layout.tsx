@@ -24,6 +24,7 @@ import { useShop } from '@/store/useShop';
 import { restoreAccountSession } from '@/api/authAccount';
 import { AnimatedSplash } from '@/components/AnimatedSplash';
 import { AppLock } from '@/components/AppLock';
+import { startPush } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
@@ -54,6 +55,8 @@ export default function RootLayout() {
     startShopSync();
     // Compte confirmé hors de l'app (lien reçu par e-mail) : la connexion est retrouvée au démarrage.
     restoreAccountSession().catch(() => {});
+    // Notifications push : ce téléphone est enregistré pour recevoir « Nouvelle commande ».
+    startPush();
   }, []);
 
   if (!loaded && !fontError) return null;
@@ -90,6 +93,7 @@ export default function RootLayout() {
         <Stack.Screen name="moderation" />
         <Stack.Screen name="promo-codes" />
         <Stack.Screen name="ads" />
+        <Stack.Screen name="wallet" />
         <Stack.Screen name="moderation-ads" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="legal/[doc]" />

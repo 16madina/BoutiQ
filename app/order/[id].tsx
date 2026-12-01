@@ -172,7 +172,19 @@ export default function OrderScreen() {
           {seller && <Info icon={<Phone size={17} color={colors.cognac} strokeWidth={1.8} />} text={`${order.delivery.name} · ${order.delivery.phone}`} />}
           <Info
             icon={<Truck size={17} color={colors.cognac} strokeWidth={1.8} />}
-            text={order.paymentMethod === 'mobile_money' ? `Mobile Money à la livraison${provider ? ` (${provider.label})` : ''}` : 'Espèces à la livraison'}
+            text={
+              order.paymentMethod === 'online'
+                ? order.paymentStatus === 'paid'
+                  ? 'Payée en ligne (Mobile Money)'
+                  : order.paymentStatus === 'refund_due'
+                    ? 'Payée en ligne · remboursement à faire'
+                    : order.paymentStatus === 'refunded'
+                      ? 'Payée en ligne · remboursée'
+                      : 'Paiement en ligne en attente'
+                : order.paymentMethod === 'mobile_money'
+                  ? `Mobile Money à la livraison${provider ? ` (${provider.label})` : ''}`
+                  : 'Espèces à la livraison'
+            }
           />
           {order.note ? <Info icon={<MessageCircle size={17} color={colors.cognac} strokeWidth={1.8} />} text={`« ${order.note} »`} /> : null}
           {seller && phoneDigits.length >= 8 && (
