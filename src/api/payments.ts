@@ -251,3 +251,85 @@ export async function withdraw(storeId: string, amount: number, channel: PayChan
 export async function syncPayouts() {
   return call<{ updated: number }>({ action: 'payouts_sync' }).catch(() => ({ updated: 0 }));
 }
+
+/* ------------------------------------------------- Historique du portefeuille */
+
+export interface WalletEntry {
+  id: string;
+  kind: 'sale' | 'payout';
+  /** Montant pour le vendeur : vente nette de commission (+), ou retrait envoyé (−). */
+  amount: number;
+  title: string;
+  subtitle: string;
+  date: string;
+  /** Ton de l'étiquette : vente reçue, en attente, échec. */
+  tone: 'in' | 'pending' | 'out' | 'failed';
+  orderId?: string;
+}
+
+const SALE_LABEL: Record<string, { label: string; tone: WalletEntry['tone'] }> = {
+  pending: { label: 'En attente de livraison', tone: 'pending' },
+  confirmed: { label: 'En préparation', tone: 'pending' },
+  shipped: { label: 'En cours de livraison', tone: 'pending' },
+  delivered: { label: 'Commande livrée', tone: 'in' },
+  cancelled: { label: 'Commande annulée', tone: 'failed' },
+};
+
+const PAYOUT_LABEL: Record<Payout['status'], string> = {
+  pending: 'En attente d’envoi',
+  processing: 'En cours d’envoi',
+  paid: 'Envoyé',
+  failed: 'Échoué · montant rendu',
+};
+
+/** Ventes payées en ligne et retraits, du plus récent au plus ancien. */
+export async function fetchWalletHistory(storeId: string, env: 'test' | 'live', limit = 30): Promise<WalletEntry[]> {
+  if (!supabase) return [];
+  const [orders, payouts] = await Promise.all([
+    supabase
+      .from('orders')
+      .select('id, total, commission, status, payment_status, paid_at, created_at')
+      .eq('store_id', storeId)
+      .eq('paid_env', env)
+      .in('payment_status', ['paid', 'refund_due', 'refunded'])
+      .order('paid_at', { ascending: false })
+      .limit(limit),
+    fetchPayouts(storeId, env),
+  ]);
+  const sales: WalletEntry[] = (orders.data ?? []).map((o) => {
+    const meta = SALE_LABEL[o.status] ?? SALE_LABEL.pending;
+    return {
+      id: `o-${o.id}`,
+      kind: 'sale',
+      amount: Number(o.total) - Number(o.commission),
+      title: `Vente n° ${o.id.slice(0, 8).toUpperCase()}`,
+      subtitle: meta.label,
+      date: o.paid_at ?? o.created_at,
+      tone: meta.tone,
+      orderId: o.id,
+    };
+  });
+  const outs: WalletEntry[] = payouts.map((p) => ({
+    id: `p-${p.id}`,
+    kind: 'payout',
+    amount: -(p.amount - p.fee),
+    title: 'Retrait Mobile Money',
+    subtitle: `${channelLabel(p.channel)} · ${PAYOUT_LABEL[p.status]}`,
+    date: p.createdAt,
+    tone: p.status === 'failed' ? 'failed' : 'out',
+  }));
+  return [...sales, ...outs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}
+
+/** « Aujourd’hui, 14:32 », « Hier, 19:07 », « 12 janv. 2025, 10:15 ». */
+export function dayTime(iso: string) {
+  const d = new Date(iso);
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86_400_000);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  if (same(d, today)) return `Aujourd’hui, ${hm}`;
+  if (same(d, yesterday)) return `Hier, ${hm}`;
+  const months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}, ${hm}`;
+}

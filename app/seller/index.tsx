@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, Paintbrush, ReceiptText, type LucideIcon } from 'lucide-react-native';
+import { Paintbrush } from 'lucide-react-native';
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { useTabBarSpace } from '@/components/FloatingTabBar';
 import { PressableScale } from '@/components/PressableScale';
 import { AddProductFab } from '@/components/seller/AddProductFab';
 import { SpaceSwitchPill } from '@/components/seller/SpaceSwitch';
-import { STATUS_META, StatusBadge } from '@/components/seller/StatusBadge';
+import { StatusBadge } from '@/components/seller/StatusBadge';
 import { StorefrontScreen } from '@/components/storefront/StorefrontScreen';
 import { useSeller } from '@/store/useSeller';
 import { useSellerOrders } from '@/store/useSellerOrders';
@@ -16,8 +16,9 @@ import { colors, fonts, radii } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 /**
- * Accueil de l'espace vendeur : la boutique elle-même, telle que les clients la voient.
- * Au-dessus, une fine barre réservée au vendeur (statut, modifier, commandes à traiter).
+ * Accueil de l'espace vendeur : la boutique elle-même, telle que les clients la voient (son « site »).
+ * Au-dessus, seulement le statut, « Modifier » et le passage acheteur / vendeur.
+ * Les commandes à traiter sont sur l'onglet Commandes (pastille), l'argent dans le portefeuille.
  */
 export default function SellerHome() {
   const insets = useSafeAreaInsets();
@@ -27,8 +28,7 @@ export default function SellerHome() {
   const store = useSeller((s) => s.store);
   const productCount = useSeller((s) => s.products.length);
 
-  // Commandes en attente de confirmation : rappel discret en haut de la boutique.
-  const todo = useSellerOrders((s) => s.pending);
+  // Commandes à traiter : pastille sur l'onglet Commandes, tenue à jour ici.
   useFocusEffect(
     useCallback(() => {
       useSellerOrders.getState().refresh();
@@ -36,7 +36,6 @@ export default function SellerHome() {
   );
 
   if (!store) return null;
-  const status = STATUS_META[store.status];
   const needsReview = store.status === 'draft' || store.status === 'rejected';
 
   return (
@@ -47,7 +46,10 @@ export default function SellerHome() {
             <Text style={styles.kicker} numberOfLines={1}>
               Ma boutique en ligne
             </Text>
-            <StatusBadge status={store.status} />
+            {/* Boutique à faire vérifier : toucher le statut ouvre la vérification. */}
+            <Pressable onPress={() => needsReview && router.push('/verification')} disabled={!needsReview} accessibilityRole={needsReview ? 'button' : undefined} style={{ alignSelf: 'flex-start' }}>
+              <StatusBadge status={store.status} />
+            </Pressable>
           </View>
           <PressableScale
             onPress={() => {
@@ -64,41 +66,11 @@ export default function SellerHome() {
           </PressableScale>
           <SpaceSwitchPill to="buyer" />
         </View>
-
-        {todo > 0 ? (
-          <Notice
-            icon={ReceiptText}
-            bg={colors.tint}
-            fg={colors.chocolate}
-            text={todo > 1 ? `${todo} commandes à traiter` : '1 commande à traiter'}
-            onPress={() => router.navigate('/seller/orders')}
-          />
-        ) : needsReview ? (
-          <Notice
-            icon={status.icon}
-            bg={status.bg}
-            fg={status.fg}
-            text={store.status === 'rejected' ? 'Des informations sont à corriger' : 'Faites vérifier la boutique pour vendre'}
-            onPress={() => router.push('/verification')}
-          />
-        ) : null}
       </View>
 
       <StorefrontScreen id={store.slug} owner bottomInset={bottomSpace + (productCount > 0 ? 64 : 0)} />
       {productCount > 0 && <AddProductFab />}
     </View>
-  );
-}
-
-function Notice({ icon: Icon, bg, fg, text, onPress }: { icon: LucideIcon; bg: string; fg: string; text: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.notice, { backgroundColor: bg }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
-      <Icon size={16} color={fg} strokeWidth={2} />
-      <Text style={[styles.noticeText, { color: fg }]} numberOfLines={1}>
-        {text}
-      </Text>
-      <ChevronRight size={16} color={fg} />
-    </Pressable>
   );
 }
 
@@ -117,6 +89,4 @@ const styles = StyleSheet.create({
   edit: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 13, borderRadius: radii.pill, backgroundColor: colors.buttonPrimary },
   editNarrow: { width: 36, paddingHorizontal: 0, justifyContent: 'center' },
   editText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.white },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 40, borderRadius: radii.md },
-  noticeText: { flex: 1, fontFamily: fonts.semibold, fontSize: 13.5 },
 });
