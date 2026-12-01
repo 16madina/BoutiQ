@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Ellipse, G, Path } from 'react-native-svg';
 
-import { countryPayments, dayTime, fetchWallet, fetchWalletHistory, mobileMoneyPhoneOk, syncPayouts, usePaymentService, withdraw, type PayChannel, type Wallet, type WalletEntry } from '@/api/payments';
+import { channelLabel, countryPayments, dayTime, fetchWallet, fetchWalletHistory, mobileMoneyPhoneOk, syncPayouts, usePaymentService, withdraw, type PayChannel, type Wallet, type WalletEntry } from '@/api/payments';
 import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -20,6 +20,15 @@ import { haptics } from '@/utils/haptics';
 
 const BAG = require('../assets/brand/bag.png');
 const number = (t: string) => Number(t.replace(/\D/g, '')) || 0;
+/** « +225 07 07 00 00 00 » → « 0707000000 » (sans l'indicatif du pays). */
+function localNumber(raw: string, dial?: string) {
+  const code = (dial ?? '').replace('+', '');
+  let d = raw.replace(/\D/g, '').replace(/^00/, '');
+  if (code && d.startsWith(code) && d.length > code.length + 6) d = d.slice(code.length);
+  return d;
+}
+/** « 0151005050 » → « 01 51 00 50 50 » (par deux, plus facile à vérifier). */
+const spaced = (d: string) => (d.length % 2 ? `${d.slice(0, 3)} ${d.slice(3).replace(/(\d{2})(?=\d)/g, '$1 ')}` : d.replace(/(\d{2})(?=\d)/g, '$1 '));
 /** « 1 247 500 » sans « FCFA » (affiché à part, plus petit). */
 const digits = (v: number) => formatFCFA(v).replace(/\s*FCFA$/, '');
 
@@ -49,7 +58,10 @@ export default function WalletScreen() {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [channel, setChannel] = useState<PayChannel | undefined>();
-  const [phone, setPhone] = useState(details?.whatsapp || details?.phone || '');
+  // Numéro local, sans l'indicatif (affiché à part devant le champ).
+  const [phone, setPhone] = useState(() => localNumber(details?.whatsapp || details?.phone || '', pay.dial));
+  // Étape de vérification avant l'envoi : un envoi Mobile Money ne s'annule pas.
+  const [confirming, setConfirming] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,22 +94,33 @@ export default function WalletScreen() {
   const openForm = () => {
     setAmount(wallet?.available ? String(wallet.available) : '');
     setFormError(null);
+    setConfirming(false);
     setOpen(true);
   };
 
-  const submit = async () => {
-    if (!storeId || busy) return;
+  // 1re étape : on vérifie le formulaire, puis on montre le récapitulatif en grand.
+  const review = () => {
     const value = number(amount);
     if (!channel) return setFormError('Choisissez où recevoir l’argent.');
     if (!mobileMoneyPhoneOk(pay, phone)) return setFormError(`Numéro : ${pay.digits} chiffres, par exemple ${pay.example}.`);
     if (value < 100) return setFormError('Le retrait minimum est de 100 FCFA.');
     if (wallet && value > wallet.available) return setFormError('Ce montant dépasse votre solde disponible.');
+    setFormError(null);
+    haptics.light();
+    setConfirming(true);
+  };
+
+  // 2e étape : envoi, seulement après « Oui, envoyer ».
+  const submit = async () => {
+    if (!storeId || busy || !channel) return;
+    const value = number(amount);
     setBusy(true);
     setFormError(null);
     try {
       const r = await withdraw(storeId, value, channel, phone);
       haptics.success();
       setOpen(false);
+      setConfirming(false);
       setNotice(
         r.status === 'paid'
           ? `${formatFCFA(received)} envoyés sur votre Mobile Money.`
@@ -111,6 +134,7 @@ export default function WalletScreen() {
     } catch (e) {
       haptics.medium();
       setFormError((e as Error).message);
+      setConfirming(false);
     } finally {
       setBusy(false);
     }
@@ -321,11 +345,42 @@ export default function WalletScreen() {
 
       <StoreSheet
         visible={open}
-        onClose={() => setOpen(false)}
-        title="Retirer de l’argent"
-        subtitle={`Disponible : ${formatFCFA(available)}`}
-        footer={<PrimaryButton label={busy ? 'Envoi…' : received ? `Recevoir ${formatFCFA(received)}` : 'Retirer'} onPress={submit} disabled={busy} variant="caramel" />}
+        onClose={() => {
+          if (busy) return;
+          setOpen(false);
+          setConfirming(false);
+        }}
+        title={confirming ? 'Vérifiez avant d’envoyer' : 'Retirer de l’argent'}
+        subtitle={confirming ? 'Un envoi Mobile Money ne peut pas être annulé.' : `Disponible : ${formatFCFA(available)}`}
+        footer={
+          confirming ? (
+            <View style={{ gap: 8 }}>
+              <PrimaryButton label={busy ? 'Envoi…' : 'Oui, envoyer'} onPress={submit} disabled={busy} variant="caramel" />
+              <Text style={styles.fix} onPress={() => !busy && setConfirming(false)} accessibilityRole="button">
+                Non, corriger
+              </Text>
+            </View>
+          ) : (
+            <PrimaryButton label={received ? `Continuer · ${formatFCFA(received)}` : 'Continuer'} onPress={review} variant="caramel" />
+          )
+        }
       >
+        {confirming ? (
+          <View style={styles.recap}>
+            <Text style={styles.recapLabel}>Vous recevez</Text>
+            <Text style={styles.recapAmount}>{formatFCFA(received)}</Text>
+            <Text style={styles.recapLabel}>sur {channelLabel(channel ?? '')} au numéro</Text>
+            <Text style={styles.recapPhone} selectable>
+              {pay.dial} {spaced(localNumber(phone, pay.dial))}
+            </Text>
+            <View style={styles.recapWarn}>
+              <Info size={16} color={colors.promo} strokeWidth={2} />
+              <Text style={styles.recapWarnText}>Vérifiez chaque chiffre : si le numéro est faux, l’argent part chez quelqu’un d’autre.</Text>
+            </View>
+            {formError ? <Text style={styles.error}>{formError}</Text> : null}
+          </View>
+        ) : (
+          <>
         <FormField
           label="Montant"
           required
@@ -358,8 +413,10 @@ export default function WalletScreen() {
             })}
           </View>
         </View>
-        <FormField label="Numéro" required value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder={pay.example} prefix={<Text style={styles.suffix}>{pay.dial}</Text>} hint="Le numéro du compte qui reçoit l’argent." />
+        <FormField label="Numéro" required value={phone} onChangeText={(t) => setPhone(localNumber(t, pay.dial))} keyboardType="phone-pad" placeholder={pay.example} prefix={<Text style={styles.suffix}>{pay.dial}</Text>} hint="Votre propre numéro Mobile Money, celui qui reçoit l’argent." />
         {formError ? <Text style={styles.error}>{formError}</Text> : null}
+          </>
+        )}
       </StoreSheet>
 
       <StoreSheet visible={help} onClose={() => setHelp(false)} title="Comment ça marche" footer={<PrimaryButton label="J’ai compris" onPress={() => setHelp(false)} variant="caramel" />}>
@@ -513,6 +570,13 @@ const styles = StyleSheet.create({
   entrySub: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.textSecondary },
   entryAmount: { fontFamily: fonts.bold, fontSize: 15 },
 
+  recap: { alignItems: 'center', gap: 6, paddingVertical: 8 },
+  recapLabel: { fontFamily: fonts.medium, fontSize: 15, color: colors.textSecondary },
+  recapAmount: { fontFamily: fonts.serif, fontSize: 38, color: colors.text, marginBottom: 6 },
+  recapPhone: { fontFamily: fonts.extrabold, fontSize: 30, letterSpacing: 1, color: colors.text, marginTop: 2 },
+  recapWarn: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: 14, padding: 12, borderRadius: radii.md, backgroundColor: colors.dangerBg },
+  recapWarnText: { flex: 1, fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.promo },
+  fix: { fontFamily: fonts.semibold, fontSize: 15, color: colors.cognac, textAlign: 'center', paddingVertical: 10 },
   helpTitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.text },
   helpText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSecondary },
   label: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
