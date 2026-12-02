@@ -3,9 +3,10 @@
 // pour que WhatsApp, Facebook, etc. affichent l'aperçu : nom, description et photo de la boutique.
 // Données : fonction Supabase « store-public » (lecture seule, aucune clé ici).
 
-import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
-const legal = createRequire(import.meta.url)('../content/legal.json');
+// Textes légaux partagés avec l'app (inclus dans la fonction par vercel.json → includeFiles).
+const legal = JSON.parse(readFileSync(new URL('../content/legal.json', import.meta.url), 'utf8'));
 
 const ROOT = 'boutiq.pro';
 const DATA = 'https://ddfnbjdsszopriydvhaf.supabase.co/functions/v1/store-public';
