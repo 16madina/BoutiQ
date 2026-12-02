@@ -129,19 +129,6 @@ export default function CartScreen() {
               </View>
               <Text style={[typography.price, { fontSize: 20 }]}>{formatFCFA(total)}</Text>
             </View>
-            {orderable.length === 0 ? (
-              // Rien de commandable : on dit clairement pourquoi (au lieu d'un bouton grisé muet).
-              <View style={styles.blocked}>
-                <Info size={16} color={colors.chocolate} strokeWidth={1.9} />
-                <Text style={styles.blockedText}>
-                  {groups.some((g) => g.state === 'own')
-                    ? 'Ces articles viennent de votre propre boutique : on ne peut pas commander chez soi. Pour tester une commande, connectez-vous avec un autre compte.'
-                    : groups.some((g) => g.state === 'unverified')
-                      ? 'Cette boutique attend sa vérification par l’équipe BoutiQ : la commande sera possible dès qu’elle sera vérifiée.'
-                      : 'Ces articles viennent de boutiques de démonstration : ils ne peuvent pas être commandés.'}
-                </Text>
-              </View>
-            ) : null}
             <PrimaryButton label="Commander" onPress={() => router.push('/checkout')} disabled={orderable.length === 0} variant="caramel" style={{ height: 56 }} />
           </View>
         </>
@@ -151,8 +138,6 @@ export default function CartScreen() {
 }
 
 const styles = StyleSheet.create({
-  blocked: { flexDirection: 'row', gap: 8, padding: 12, borderRadius: radii.md, backgroundColor: colors.tint, borderWidth: 1, borderColor: colors.champagne },
-  blockedText: { flex: 1, fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.chocolate },
   screen: { flex: 1, backgroundColor: colors.background },
   group: { gap: 10, padding: 12, borderRadius: radii.xl, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...shadows.soft },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },

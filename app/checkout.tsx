@@ -170,6 +170,15 @@ export default function CheckoutScreen() {
     profile.address,
     accountPhone,
   ]);
+  // Livraison estimée par boutique (une livraison par boutique), d'après la ville saisie.
+  const deliveries = Object.fromEntries(
+    groups.map((g) => [g.storeKey, estimateDelivery(g.lines.map((l) => peekProduct(l.productId)?.deliveryZones), city, g.country)]),
+  );
+  const shipList = Object.values(deliveries).filter((d): d is NonNullable<typeof d> => !!d);
+  const shipKnown = shipList.some((d) => d.price != null);
+  const shipUnknown = shipList.some((d) => d.price == null);
+  const shipTotal = shipList.reduce((n, d) => n + (d.price ?? 0), 0);
+  const shipCount = shipList.filter((d) => d.price != null).length;
   const [note, setNote] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>("cash_on_delivery");
   const [provider, setProvider] = useState<MobileMoney | undefined>();
@@ -660,6 +669,27 @@ export default function CheckoutScreen() {
                   </View>
                   <Text style={styles.sumPrice}>{formatFCFA(g.total)}</Text>
                 </View>
+                {deliveries[g.storeKey] ? (
+                  <View style={styles.shipBox}>
+                    <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
+                      <Text style={styles.shipLabel} numberOfLines={1}>
+                        Livraison{deliveries[g.storeKey]!.label ? ` · ${deliveries[g.storeKey]!.label}` : ""}
+                      </Text>
+                      <Text style={[styles.shipPrice, deliveries[g.storeKey]!.price === 0 && { color: colors.success }]}>
+                        {deliveries[g.storeKey]!.price == null
+                          ? "À convenir"
+                          : deliveries[g.storeKey]!.price === 0
+                            ? "Gratuite"
+                            : formatFCFA(deliveries[g.storeKey]!.price!)}
+                      </Text>
+                    </View>
+                    {deliveries[g.storeKey]!.price != null && etaText(deliveries[g.storeKey]!.delay) ? (
+                      <Text style={styles.shipEta}>{etaText(deliveries[g.storeKey]!.delay)}</Text>
+                    ) : deliveries[g.storeKey]!.price == null ? (
+                      <Text style={typography.caption}>Ce vendeur ne livre pas encore à {city.trim()} : il vous contactera.</Text>
+                    ) : null}
+                  </View>
+                ) : null}
                 {promo ? (
                   <View style={styles.promoApplied}>
                     <View>
@@ -768,75 +798,24 @@ export default function CheckoutScreen() {
               {formatFCFA(total)}
             </Text>
           </View>
-          {(() => {
-            // Livraison estimée par boutique, d'après la ville saisie (réglée à la livraison, hors total).
-            const rows = groups
-              .map((g) => ({
-                g,
-                est: estimateDelivery(
-                  g.lines.map((l) => peekProduct(l.productId)?.deliveryZones),
-                  city,
-                  g.country,
-                ),
-              }))
-              .filter((r) => r.est);
-            if (!rows.length)
-              return (
-                <Text style={typography.caption}>
-                  Frais de livraison éventuels à convenir avec le vendeur.
-                </Text>
-              );
-            return (
-              <View style={{ gap: 6 }}>
-                {rows.map(({ g, est }) => (
-                  <View
-                    key={g.storeKey}
-                    style={[styles.sumRow, { justifyContent: "space-between" }]}
-                  >
-                    <Text
-                      style={[typography.caption, { flex: 1 }]}
-                      numberOfLines={1}
-                    >
-                      Livraison{" "}
-                      {groups.length > 1
-                        ? `· ${g.storeName}`
-                        : est!.label
-                          ? `· ${est!.label}`
-                          : ""}
-                    </Text>
-                    <Text
-                      style={[
-                        typography.caption,
-                        {
-                          fontFamily: fonts.semibold,
-                          color:
-                            est!.price === 0 ? colors.success : colors.text,
-                        },
-                      ]}
-                    >
-                      {est!.price == null
-                        ? "À convenir"
-                        : est!.price === 0
-                          ? "Gratuite"
-                          : formatFCFA(est!.price)}
-                    </Text>
-                  </View>
-                ))}
-                {rows.map(({ g, est }) =>
-                  est!.price != null && etaText(est!.delay) ? (
-                    <Text key={`eta-${g.storeKey}`} style={[typography.caption, { color: colors.success, fontFamily: fonts.semibold }]}>
-                      {groups.length > 1 ? `${g.storeName} : ` : ""}
-                      {etaText(est!.delay)}
-                    </Text>
-                  ) : null,
-                )}
-                <Text style={typography.caption}>
-                  Frais de livraison à régler au moment de la livraison, en plus
-                  du total.
+          {shipKnown ? (
+            <View style={{ gap: 6 }}>
+              <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
+                <Text style={typography.caption}>Livraison estimée{shipCount > 1 ? ` (${shipCount} livraisons)` : ""}</Text>
+                <Text style={[typography.caption, { fontFamily: fonts.semibold, color: colors.text }]}>
+                  {shipTotal === 0 ? "Gratuite" : formatFCFA(shipTotal)}
+                  {shipUnknown ? " + à convenir" : ""}
                 </Text>
               </View>
-            );
-          })()}
+              <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
+                <Text style={[typography.caption, { fontFamily: fonts.semibold, color: colors.text }]}>Total avec livraison</Text>
+                <Text style={[typography.caption, { fontFamily: fonts.bold, color: colors.text, fontSize: 14 }]}>{formatFCFA(total + shipTotal)}</Text>
+              </View>
+              <Text style={typography.caption}>Chaque boutique livre elle-même : la livraison se règle au livreur, à la réception.</Text>
+            </View>
+          ) : (
+            <Text style={typography.caption}>Frais de livraison éventuels à convenir avec le vendeur.</Text>
+          )}
         </Section>
       </ScrollView>
 
@@ -917,6 +896,10 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
+  shipBox: { gap: 2, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radii.md, backgroundColor: colors.background },
+  shipLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary },
+  shipPrice: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
+  shipEta: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.success },
   prefillHint: {
     fontFamily: fonts.regular,
     fontSize: 13,
