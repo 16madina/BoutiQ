@@ -31,12 +31,16 @@ export interface ChatMessage {
   body: string;
   createdAt: string;
   mine: boolean;
+  /** Masqué par la modération (le texte affiché est déjà remplacé par la base). */
+  hidden: boolean;
+  /** Motif d'alerte « paiement hors de BoutiQ » repéré par la base (Mobile Money, lien…). */
+  warning?: string;
 }
 
 function fail(error: { code?: string; message?: string }): never {
   const text = error.message ?? '';
   // Messages déjà rédigés pour l'utilisateur par les fonctions de la base.
-  if (/propre boutique|Boutique introuvable|Conversation introuvable|Message vide/.test(text)) throw new Error(text);
+  if (/propre boutique|Boutique introuvable|Conversation introuvable|Message vide|Message refusé|suspendu|bloqué|ne reçoit plus/.test(text)) throw new Error(text);
   if (error.code === 'PGRST202') throw new Error('La messagerie n’est pas encore activée.');
   throw new Error('Envoi impossible pour le moment. Vérifiez votre connexion.');
 }
@@ -80,12 +84,19 @@ export async function fetchMessages(conversationId: string): Promise<ChatMessage
   const user = await currentUser();
   const { data, error } = await supabase
     .from('messages')
-    .select('id, body, created_at, sender_id')
+    .select('id, body, created_at, sender_id, hidden_at, warning')
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(200);
   if (error) fail(error);
-  return (data ?? []).map((m) => ({ id: m.id, body: m.body, createdAt: m.created_at, mine: m.sender_id === user?.id }));
+  return (data ?? []).map((m) => ({
+    id: m.id,
+    body: m.body,
+    createdAt: m.created_at,
+    mine: m.sender_id === user?.id,
+    hidden: !!m.hidden_at,
+    warning: m.warning ?? undefined,
+  }));
 }
 
 export async function sendMessage(conversationId: string, body: string) {

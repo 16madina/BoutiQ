@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { BadgeCheck, Check, FileText, ShieldCheck, Store, X } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
@@ -8,6 +8,7 @@ import { timeAgo } from '@/api/account';
 import { getCategory } from '@/api/catalog';
 import { fetchStoresToReview, idDocumentUrl, reviewStore, type ReviewStatus, type ReviewStore } from '@/api/moderation';
 import { EmptyState } from '@/components/EmptyState';
+import { ReportsModeration } from '@/components/ReportsModeration';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { FormField } from '@/components/seller/FormField';
@@ -19,13 +20,53 @@ const FILTERS: { id: ReviewStatus; label: string }[] = [
   { id: 'pending_review', label: 'À vérifier' },
   { id: 'verified', label: 'Vérifiées' },
   { id: 'rejected', label: 'Refusées' },
+  { id: 'suspended', label: 'Suspendues' },
 ];
 
 /**
- * Modération : l'équipe BoutiQ approuve ou refuse les boutiques qui demandent la vérification.
+ * Modération : l'équipe BoutiQ approuve ou refuse les boutiques qui demandent la vérification,
+ * et traite les signalements (boutiques, produits, conversations) envoyés depuis l'app.
  * L'écran n'affiche rien pour un compte non modérateur (le serveur refuse la lecture).
  */
 export default function ModerationScreen() {
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [section, setSection] = useState<'stores' | 'reports'>(tab === 'reports' ? 'reports' : 'stores');
+  const sectionSwitch = (
+    <View style={styles.sections} accessibilityRole="tablist">
+      {(
+        [
+          { id: 'stores', label: 'Boutiques' },
+          { id: 'reports', label: 'Signalements' },
+        ] as const
+      ).map((s) => {
+        const active = s.id === section;
+        return (
+          <Pressable
+            key={s.id}
+            onPress={() => setSection(s.id)}
+            style={[styles.sectionTab, active && styles.sectionTabActive]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            <Text style={[styles.sectionText, active && styles.sectionTextActive]}>{s.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+  if (section === 'reports') {
+    return (
+      <View style={styles.screen}>
+        <ScreenHeader title="Modération" />
+        {sectionSwitch}
+        <ReportsModeration header={<View />} />
+      </View>
+    );
+  }
+  return <StoresModeration sectionSwitch={sectionSwitch} />;
+}
+
+function StoresModeration({ sectionSwitch }: { sectionSwitch: React.ReactElement }) {
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<ReviewStatus>('pending_review');
   const [stores, setStores] = useState<ReviewStore[] | null>(null);
@@ -85,6 +126,7 @@ export default function ModerationScreen() {
   return (
     <View style={styles.screen}>
       <ScreenHeader title="Modération" />
+      {sectionSwitch}
       <View style={styles.filters}>
         {FILTERS.map((f) => {
           const active = f.id === filter;
@@ -161,7 +203,9 @@ export default function ModerationScreen() {
                 {item.whatsapp && item.whatsapp !== item.phone ? <Fact label="WhatsApp" value={item.whatsapp} /> : null}
                 <Fact label="Produits en vente" value={String(item.productCount)} />
                 <Fact label="Pièce d’identité" value={item.idDocumentPath ? 'Fournie' : 'Non fournie'} />
-                {item.status === 'rejected' && item.rejectionReason ? <Fact label="Motif du refus" value={item.rejectionReason} /> : null}
+                {(item.status === 'rejected' || item.status === 'suspended') && item.rejectionReason ? (
+                  <Fact label={item.status === 'suspended' ? 'Motif de la suspension' : 'Motif du refus'} value={item.rejectionReason} />
+                ) : null}
               </View>
 
               <View style={styles.links}>
@@ -249,6 +293,11 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  sections: { flexDirection: 'row', marginHorizontal: spacing.screen, marginBottom: 12, padding: 4, borderRadius: radii.pill, backgroundColor: colors.backgroundAlt },
+  sectionTab: { flex: 1, height: 38, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
+  sectionTabActive: { backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  sectionText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.textSecondary },
+  sectionTextActive: { color: colors.text },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: spacing.screen, marginBottom: 12 },
   filter: { paddingHorizontal: 14, height: 38, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
   filterActive: { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary },

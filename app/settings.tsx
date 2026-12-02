@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import {
+  Ban,
   Bell,
   ChevronRight,
   FileText,
@@ -22,6 +23,7 @@ import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, Vie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { deleteAccount, hasOnlineAccount, signOutAccount } from '@/api/authAccount';
+import { useBlocks } from '@/api/safety';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SheetAction, StoreSheet } from '@/components/storefront/StoreSheet';
 import { SUPPORT_EMAIL } from '@/config/legal';
@@ -116,6 +118,7 @@ export default function SettingsScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>(themePreference);
+  const blockedCount = useBlocks((s) => s.remote.length + s.local.length);
 
   // Les couleurs sont fixées au démarrage : un nouveau thème relance l'application.
   const chooseTheme = (next: ThemePreference) => {
@@ -136,6 +139,7 @@ export default function SettingsScreen() {
       notificationPermission().then(setPermission);
       biometricSupport().then(setBiometric);
       hasOnlineAccount().then(setOnline);
+      useBlocks.getState().refresh().catch(() => {});
     }, []),
   );
 
@@ -251,6 +255,12 @@ export default function SettingsScreen() {
             title={`Déverrouiller avec ${biometric?.label ?? 'Face ID ou empreinte'}`}
             detail={biometric?.available ? 'Demandé à chaque ouverture de l’application.' : (biometric?.reason ?? 'Vérification…')}
             toggle={{ value: settings.biometricLock && !!biometric?.available, onChange: toggleBiometric, disabled: !biometric?.available }}
+          />
+          <Row
+            icon={Ban}
+            title="Comptes bloqués"
+            detail={blockedCount ? `${blockedCount} boutique${blockedCount > 1 ? 's' : ''} ou client${blockedCount > 1 ? 's' : ''} bloqué${blockedCount > 1 ? 's' : ''} · Débloquer` : 'Aucun pour le moment'}
+            onPress={() => router.push('/blocked')}
             last
           />
         </Group>
@@ -264,7 +274,13 @@ export default function SettingsScreen() {
         {SUPPORT_EMAIL ? (
           <Group title="Aide">
             <Row icon={LifeBuoy} title="Nous contacter" detail={SUPPORT_EMAIL} onPress={() => mail('Aide BoutiQ')} />
-            <Row icon={Flag} title="Signaler un problème" detail="Une boutique, un produit ou un message" onPress={() => mail('Signalement BoutiQ')} last />
+            <Row
+              icon={Flag}
+              title="Signaler un problème"
+              detail="Pour une boutique, un produit ou une conversation : « Signaler » sur sa page. Sinon, écrivez-nous."
+              onPress={() => mail('Signalement BoutiQ')}
+              last
+            />
           </Group>
         ) : null}
 

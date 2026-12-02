@@ -29,7 +29,49 @@ export type Database = {
         Relationships: [];
       };
       messages: {
-        Row: { body: string; conversation_id: string; created_at: string; id: string; sender_id: string };
+        Row: { body: string; conversation_id: string; created_at: string; hidden_at: string | null; id: string; sender_id: string; warning: string | null };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      // Signalements et blocage (migration 20261202090000_reports_and_blocks) : ajouté à la main.
+      reports: {
+        Row: {
+          comment: string | null;
+          context: string | null;
+          conversation_id: string | null;
+          created_at: string;
+          handled_at: string | null;
+          handled_by: string | null;
+          id: string;
+          message_id: string | null;
+          product_id: string | null;
+          reason: 'counterfeit' | 'scam' | 'offensive' | 'harassment' | 'other';
+          reported_user_id: string | null;
+          reporter_id: string;
+          resolution_note: string | null;
+          status: 'open' | 'resolved';
+          store_id: string | null;
+          target_label: string | null;
+          target_ref: string | null;
+          target_type: 'store' | 'product' | 'conversation' | 'message';
+        };
+        Insert: {
+          comment?: string | null;
+          conversation_id?: string | null;
+          message_id?: string | null;
+          product_id?: string | null;
+          reason: 'counterfeit' | 'scam' | 'offensive' | 'harassment' | 'other';
+          store_id?: string | null;
+          target_label?: string | null;
+          target_ref?: string | null;
+          target_type: 'store' | 'product' | 'conversation' | 'message';
+        };
+        Update: { status?: 'open' | 'resolved'; resolution_note?: string | null };
+        Relationships: [];
+      };
+      user_blocks: {
+        Row: { blocked_id: string; blocker_id: string; created_at: string; label: string; store_id: string | null };
         Insert: never;
         Update: never;
         Relationships: [];
@@ -459,6 +501,40 @@ export type Database = {
       };
       admin_review_store: { Args: { p_store_id: string; p_decision: Enums['store_status']; p_reason?: string }; Returns: undefined };
       is_admin: { Args: Record<string, never>; Returns: boolean };
+      admin_list_reports: {
+        Args: { p_status?: string };
+        Returns: {
+          id: string;
+          created_at: string;
+          status: string;
+          reason: string;
+          comment: string | null;
+          target_type: string;
+          target_ref: string | null;
+          target_label: string | null;
+          store_id: string | null;
+          store_slug: string | null;
+          store_name: string | null;
+          store_status: string | null;
+          product_id: string | null;
+          product_name: string | null;
+          conversation_id: string | null;
+          message_id: string | null;
+          message_body: string | null;
+          message_from: string | null;
+          message_hidden: boolean | null;
+          context: string | null;
+          reporter_name: string;
+          reported_name: string | null;
+          reported_suspended: boolean;
+          resolution_note: string | null;
+          handled_at: string | null;
+          actions: Json;
+        }[];
+      };
+      admin_moderate: { Args: { p_report_id: string; p_action: string; p_reason?: string }; Returns: undefined };
+      block_store: { Args: { p_store_id: string }; Returns: undefined };
+      block_conversation: { Args: { p_conversation_id: string }; Returns: undefined };
       seller_wallet: { Args: { p_store_id: string; p_env?: string }; Returns: { pending: number; available: number; withdrawn: number; in_progress: number }[] };
       register_push_token: { Args: { p_token: string; p_platform?: string }; Returns: undefined };
       unregister_push_token: { Args: { p_token: string }; Returns: undefined };

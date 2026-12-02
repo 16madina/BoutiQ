@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { DEMO_DATA } from '@/api/catalog';
 import { remoteProducts, remoteStores } from '@/api/remoteCatalog';
+import { isStoreBlocked } from '@/api/safety';
 import { supabase } from '@/lib/supabase';
 
 import type { Campaign } from './types';
@@ -36,11 +37,11 @@ export const useCampaigns = create<{ campaigns: Campaign[]; load: () => Promise<
     const products = new Set(remoteProducts().map((p) => p.id));
     const real: Campaign[] = (data ?? []).flatMap((c) => {
       const store = stores.find((s) => s.remoteId === c.store_id);
-      if (!store) return [];
+      if (!store || isStoreBlocked(store.id)) return [];
       if (c.kind === 'product' && (!c.product_id || !products.has(c.product_id))) return [];
       return [{ id: c.id, kind: c.kind === 'store' ? 'store' : 'product', storeId: store.id, productId: c.product_id ?? undefined, headline: c.headline, tagline: c.tagline ?? undefined, cta: c.cta }];
     });
-    set({ campaigns: [...real, ...(DEMO_DATA ? DEMO_CAMPAIGNS : [])] });
+    set({ campaigns: [...real, ...(DEMO_DATA ? DEMO_CAMPAIGNS.filter((c) => !isStoreBlocked(c.storeId)) : [])] });
   },
 }));
 

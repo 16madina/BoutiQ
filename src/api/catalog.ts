@@ -5,6 +5,7 @@
  * est actif (voir plus bas). Sans lui, la démo ne sert qu'aux exemples de modèles de vitrine.
  */
 import { remoteProducts, remoteStore, remoteStores } from '@/api/remoteCatalog';
+import { isStoreBlocked } from '@/api/safety';
 import { getSellerPublicProducts, getSellerPublicStore, isSellerStoreVerified } from '@/api/sellerCatalog';
 import { CATEGORIES, DEMO_CATALOG, STORES } from '@/data/demo';
 import { DEMO_STOCK, STOREFRONT_EXTRA_PRODUCTS } from '@/data/storefronts';
@@ -86,7 +87,8 @@ function catalogFor(q: ProductQuery): Product[] {
   const remoteVisible = remote.filter((p) => p.salesEnabled);
   const ownVisible =
     sellerProducts.length > 0 && (isSellerStoreVerified() || (q.storeId != null && sellerProducts.some((p) => p.storeId === q.storeId)));
-  return [...remoteVisible, ...(ownVisible ? sellerProducts : []), ...(DEMO_DATA ? DEMO_WITH_STOCK : [])];
+  // Boutiques bloquées par la personne : absentes de l'accueil, des catégories et de la recherche.
+  return [...remoteVisible, ...(ownVisible ? sellerProducts : []), ...(DEMO_DATA ? DEMO_WITH_STOCK : [])].filter((p) => !isStoreBlocked(p.storeId));
 }
 
 export function getCategory(id: string): Category | undefined {
@@ -205,8 +207,8 @@ export function searchStores(query: string): Store[] {
   const needle = normalize(query);
   if (!needle) return [];
   const own = getSellerPublicStore(useSeller.getState().store?.slug ?? '');
-  return [...(own ? [own] : []), ...remoteStores().filter((s) => s.id !== own?.id), ...(DEMO_DATA ? STORES : [])].filter((s) =>
-    normalize(`${s.name} ${s.city} ${s.description}`).includes(needle),
+  return [...(own ? [own] : []), ...remoteStores().filter((s) => s.id !== own?.id), ...(DEMO_DATA ? STORES : [])].filter(
+    (s) => !isStoreBlocked(s.id) && normalize(`${s.name} ${s.city} ${s.description}`).includes(needle),
   );
 }
 

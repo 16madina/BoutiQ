@@ -1,11 +1,13 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft, MessageCircle, Send } from 'lucide-react-native';
+import { ChevronLeft, Flag, MessageCircle, MoreHorizontal, Send, ShieldAlert } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fetchMessages, markConversationRead, sendMessage, useMessages, type ChatMessage } from '@/api/messages';
+import { blockConversation } from '@/api/safety';
 import { CircleIconButton } from '@/components/CircleIconButton';
+import { ReportSheet, useSafetyFlow } from '@/components/SafetySheets';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
@@ -27,6 +29,32 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seen = useRef(0);
+
+  // Signaler la conversation ou bloquer l'autre personne (boutique pour un client, client pour un vendeur).
+  const isSeller = known?.role === 'seller';
+  // Appui long sur un message reçu : « Signaler ce message ».
+  const [reported, setReported] = useState<ChatMessage | null>(null);
+  const reportMessage = (m: ChatMessage) => {
+    if (m.mine || m.hidden) return;
+    haptics.medium();
+    setReported(m);
+  };
+
+  const safety = useSafetyFlow({
+    subject: { target: 'conversation', conversationId: id, label: title },
+    menuTitle: title,
+    reportLabel: 'Signaler cette conversation',
+    block: {
+      name: title,
+      kind: isSeller ? 'person' : 'store',
+      label: isSeller ? 'Bloquer ce client' : 'Bloquer cette boutique',
+      run: async () => {
+        await blockConversation(id);
+        await useMessages.getState().refresh();
+      },
+      onDone: () => (router.canGoBack() ? router.back() : router.replace('/messages')),
+    },
+  });
 
   const load = useCallback(async () => {
     try {
@@ -85,6 +113,9 @@ export default function ChatScreen() {
             </Text>
           ) : null}
         </View>
+        <CircleIconButton size={40} onPress={safety.openMenu} accessibilityLabel="Signaler ou bloquer">
+          <MoreHorizontal size={20} strokeWidth={1.9} color={colors.text} />
+        </CircleIconButton>
       </View>
 
       {messages == null ? (
@@ -111,10 +142,40 @@ export default function ChatScreen() {
             return (
               <View>
                 {newDay ? <Text style={styles.day}>{day(item.createdAt)}</Text> : null}
-                <View style={[styles.bubble, item.mine ? styles.mine : styles.theirs]}>
-                  <Text style={[styles.body, item.mine && { color: colors.white }]}>{item.body}</Text>
-                  <Text style={[styles.hour, item.mine && { color: 'rgba(255,255,255,0.78)' }]}>{hour(item.createdAt)}</Text>
-                </View>
+                <Pressable
+                  onLongPress={() => reportMessage(item)}
+                  delayLongPress={350}
+                  disabled={item.mine || item.hidden}
+                  accessibilityHint={item.mine || item.hidden ? undefined : 'Appui long pour signaler ce message'}
+                  accessibilityActions={item.mine || item.hidden ? undefined : [{ name: 'longpress', label: 'Signaler ce message' }]}
+                  onAccessibilityAction={() => reportMessage(item)}
+                  style={[styles.bubble, item.mine ? styles.mine : styles.theirs, item.hidden && styles.hiddenBubble]}
+                >
+                  <Text style={[styles.body, item.mine && { color: colors.white }, item.hidden && styles.hiddenText]}>{item.body}</Text>
+                  <Text style={[styles.hour, item.mine && !item.hidden && { color: 'rgba(255,255,255,0.78)' }]}>{hour(item.createdAt)}</Text>
+                </Pressable>
+                {/* Anti-arnaque : le destinataire est averti, le message n'est pas bloqué. */}
+                {!item.mine && !item.hidden && item.warning ? (
+                  <View style={styles.warning} accessibilityRole="alert">
+                    <View style={styles.warningHead}>
+                      <ShieldAlert size={16} color={colors.promo} strokeWidth={2} />
+                      <Text style={styles.warningTitle}>Prudence : paiement hors de BoutiQ ?</Text>
+                    </View>
+                    <Text style={styles.warningText}>
+                      Ce message semble demander de l’argent en dehors de l’application ({item.warning.toLowerCase()}). Ne payez jamais à l’avance par Mobile
+                      Money, transfert ou lien extérieur : payez dans BoutiQ ou à la livraison.
+                    </Text>
+                    <View style={styles.warningLinks}>
+                      <Text style={styles.warningLink} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'conditions' } })} accessibilityRole="link">
+                        Nos règles
+                      </Text>
+                      <Pressable onPress={() => setReported(item)} style={styles.warningReport} accessibilityRole="button" accessibilityLabel="Signaler ce message">
+                        <Flag size={13} color={colors.promo} strokeWidth={2} />
+                        <Text style={styles.warningLink}>Signaler</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
               </View>
             );
           }}
@@ -142,6 +203,18 @@ export default function ChatScreen() {
           {sending ? <ActivityIndicator size="small" color={colors.white} /> : <Send size={19} color={colors.white} strokeWidth={2} />}
         </Pressable>
       </View>
+      {safety.sheets}
+      <ReportSheet
+        visible={!!reported}
+        onClose={() => setReported(null)}
+        title="Signaler ce message"
+        subject={{ target: 'message', conversationId: id, messageId: reported?.id, label: reported?.body.slice(0, 140) }}
+        blockLabel={isSeller ? 'Bloquer ce client' : 'Bloquer cette boutique'}
+        onBlock={() => {
+          setReported(null);
+          setTimeout(safety.openBlock, 380);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -164,5 +237,14 @@ const styles = StyleSheet.create({
   error: { marginHorizontal: spacing.screen, marginBottom: 6, padding: 10, borderRadius: radii.md, backgroundColor: colors.tint, fontFamily: fonts.medium, fontSize: 13, color: colors.chocolate },
   inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: spacing.screen, paddingTop: 10, backgroundColor: colors.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   input: { flex: 1, minHeight: 46, maxHeight: 120, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 23, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, fontFamily: fonts.regular, fontSize: 15, color: colors.text },
+  hiddenBubble: { backgroundColor: colors.backgroundAlt, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  hiddenText: { fontStyle: 'italic', color: colors.textSecondary },
+  warning: { alignSelf: 'flex-start', maxWidth: '88%', marginTop: 4, padding: 11, gap: 5, borderRadius: radii.md, backgroundColor: colors.dangerBg, borderWidth: 1, borderColor: colors.promo },
+  warningHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  warningTitle: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.promo },
+  warningText: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.text },
+  warningLinks: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 2 },
+  warningLink: { fontFamily: fonts.semibold, fontSize: 13, color: colors.promo, textDecorationLine: 'underline' },
+  warningReport: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 },
   send: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.accentFill, alignItems: 'center', justifyContent: 'center' },
 });

@@ -9,7 +9,7 @@ import type { Database } from '@/types/database';
  * pour un compte qui n'est pas modérateur.
  */
 
-export type ReviewStatus = 'pending_review' | 'verified' | 'rejected';
+export type ReviewStatus = 'pending_review' | 'verified' | 'rejected' | 'suspended';
 type Row = Database['public']['Functions']['admin_list_stores']['Returns'][number];
 
 export interface ReviewStore {
@@ -94,4 +94,109 @@ export async function idDocumentUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from('seller-documents').createSignedUrl(path, 300);
   if (error || !data?.signedUrl) throw new Error('Pièce d’identité introuvable.');
   return data.signedUrl;
+}
+
+/* ------------------------------------------------------------------ Signalements */
+
+export type ReportStatus = 'open' | 'resolved';
+type ReportRow = Database['public']['Functions']['admin_list_reports']['Returns'][number];
+
+export interface ModerationReport {
+  id: string;
+  createdAt: string;
+  status: ReportStatus;
+  reason: string;
+  comment?: string;
+  target: 'store' | 'product' | 'conversation' | 'message';
+  /** Nom lisible de ce qui est signalé (boutique, produit, interlocuteur). */
+  targetLabel?: string;
+  storeSlug?: string;
+  storeName?: string;
+  /** Produit à ouvrir dans l'app (identifiant Supabase ou produit d'exemple). */
+  productId?: string;
+  productName?: string;
+  /** Derniers messages de la conversation signalée, copiés au moment du signalement. */
+  context?: string;
+  reporterName: string;
+  reportedName?: string;
+  resolutionNote?: string;
+  handledAt?: string;
+  /** Message précis signalé (texte d'origine, même s'il a été masqué). */
+  message?: { body: string; from?: string; hidden: boolean };
+  storeSuspended: boolean;
+  reportedSuspended: boolean;
+  /** Ce que la modération a déjà fait pour ce signalement. */
+  actions: ModerationAction[];
+}
+
+export type ModerationActionKind = 'hide_message' | 'restore_message' | 'suspend_store' | 'restore_store' | 'suspend_user' | 'unsuspend_user';
+
+export interface ModerationAction {
+  action: ModerationActionKind;
+  reason?: string;
+  at: string;
+  by: string;
+}
+
+/** Signalements ouverts (les plus anciens d'abord) ou déjà traités (les plus récents d'abord). */
+export async function fetchReports(status: ReportStatus): Promise<ModerationReport[]> {
+  if (!supabase) return [];
+  await ensureSession();
+  const rows: ReportRow[] = ok(await supabase.rpc('admin_list_reports', { p_status: status })) ?? [];
+  return rows.map((r) => {
+    const target =
+      r.target_type === 'product' ? 'product' : r.target_type === 'conversation' ? 'conversation' : r.target_type === 'message' ? 'message' : 'store';
+    return {
+      id: r.id,
+      createdAt: r.created_at,
+      status: r.status === 'resolved' ? 'resolved' : 'open',
+      reason: r.reason,
+      comment: r.comment ?? undefined,
+      target,
+      targetLabel: r.target_label ?? r.product_name ?? r.store_name ?? undefined,
+      storeSlug: r.store_slug ?? (target === 'store' ? (r.target_ref ?? undefined) : undefined),
+      storeName: r.store_name ?? undefined,
+      productId: r.product_id ?? (target === 'product' ? (r.target_ref ?? undefined) : undefined),
+      productName: r.product_name ?? undefined,
+      context: r.context ?? undefined,
+      reporterName: r.reporter_name,
+      reportedName: r.reported_name ?? undefined,
+      resolutionNote: r.resolution_note ?? undefined,
+      handledAt: r.handled_at ?? undefined,
+      message: r.message_id && r.message_body != null ? { body: r.message_body, from: r.message_from ?? undefined, hidden: !!r.message_hidden } : undefined,
+      storeSuspended: r.store_status === 'suspended',
+      reportedSuspended: !!r.reported_suspended,
+      actions: Array.isArray(r.actions) ? (r.actions as unknown as ModerationAction[]) : [],
+    };
+  });
+}
+
+/** Marque un signalement comme traité (l'auteur reçoit une notification « Signalement examiné »). */
+export async function resolveReport(reportId: string, note?: string) {
+  if (!supabase) throw new Error('Supabase non configuré');
+  const res = await supabase
+    .from('reports')
+    .update({ status: 'resolved', resolution_note: note?.trim() || null })
+    .eq('id', reportId)
+    .select('id');
+  const rows = ok(res);
+  if (!rows?.length) throw new Error('Ce compte n’est pas autorisé à traiter les signalements.');
+}
+
+/** Rouvre un signalement traité par erreur. */
+export async function reopenReport(reportId: string) {
+  if (!supabase) throw new Error('Supabase non configuré');
+  ok(await supabase.from('reports').update({ status: 'open' }).eq('id', reportId).select('id'));
+}
+
+/**
+ * Sanction depuis un signalement : masquer le message, suspendre la boutique ou le compte
+ * (et l'inverse). La base vérifie le rôle de modérateur et garde la trace de l'action.
+ */
+export async function moderate(reportId: string, action: ModerationActionKind, reason?: string) {
+  if (!supabase) throw new Error('Supabase non configuré');
+  const res = await supabase.rpc('admin_moderate', { p_report_id: reportId, p_action: action, p_reason: reason?.trim() || undefined });
+  if (res.error?.message && /motif|introuvable|ne vise pas|Aucun compte|Impossible/.test(res.error.message)) throw new Error(res.error.message);
+  ok(res);
+  if (action === 'suspend_store' || action === 'restore_store') syncRemoteCatalog();
 }

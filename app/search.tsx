@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DEMO_DATA, getCategory, searchCategories, searchStores } from '@/api/catalog';
 import { remoteStores, useRemoteCatalog } from '@/api/remoteCatalog';
+import { isStoreBlocked } from '@/api/safety';
 import { CircleIconButton } from '@/components/CircleIconButton';
 import { EmptyState } from '@/components/EmptyState';
 import { ProductMasonryGrid } from '@/components/ProductMasonryGrid';
@@ -79,7 +80,10 @@ export default function SearchScreen() {
   // Boutiques réelles (vérifiées d'abord) ; les boutiques d'exemple seulement sans Supabase.
   const syncedAt = useRemoteCatalog((s) => s.syncedAt);
   const suggestedStores = useMemo<Store[]>(
-    () => (DEMO_DATA ? STORES : [...remoteStores()].sort((a, b) => Number(!!b.verified) - Number(!!a.verified))).slice(0, 5),
+    () =>
+      (DEMO_DATA ? STORES : [...remoteStores()].sort((a, b) => Number(!!b.verified) - Number(!!a.verified)))
+        .filter((s) => !isStoreBlocked(s.id))
+        .slice(0, 5),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [syncedAt],
   );
@@ -97,7 +101,8 @@ export default function SearchScreen() {
   }, [query, category, visual, filters]);
 
   const feed = usePaginatedProducts(productQuery);
-  const stores = useMemo(() => searchStores(query), [query]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stores = useMemo(() => searchStores(query), [query, syncedAt]);
   const matchedCategories = useMemo(() => searchCategories(query), [query]);
   const activeFilters = (filters.onlyPromo ? 1 : 0) + (filters.priceRange !== 'all' ? 1 : 0) + (filters.sort !== 'relevance' ? 1 : 0);
 

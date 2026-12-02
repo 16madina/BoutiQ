@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { remoteStores, useRemoteCatalog } from '@/api/remoteCatalog';
+import { isStoreBlocked } from '@/api/safety';
 import { toPublicStore } from '@/api/sellerCatalog';
 import { EmptyState } from '@/components/EmptyState';
 import { FollowButton } from '@/components/FollowButton';
@@ -41,7 +42,7 @@ export function StoresList() {
     const mine = own ? [toPublicStore(own)] : [];
     const remote = remoteStores().filter((s) => s.id !== own?.slug);
     const ids = new Set([...mine, ...remote].map((s) => s.id));
-    return [...mine, ...remote, ...(DEMO_DATA ? STORES.filter((s) => !ids.has(s.id)) : [])];
+    return [...mine, ...remote, ...(DEMO_DATA ? STORES.filter((s) => !ids.has(s.id)) : [])].filter((s) => !isStoreBlocked(s.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [own, syncedAt]);
 

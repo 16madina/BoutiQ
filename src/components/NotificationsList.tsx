@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { BadgeCheck, Bell, Megaphone, Package, Sparkles, TriangleAlert, Truck, Wallet } from 'lucide-react-native';
+import { BadgeCheck, Bell, Flag, Megaphone, Package, Sparkles, TriangleAlert, Truck, Wallet } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
@@ -22,6 +22,10 @@ const ICONS: Record<string, typeof Bell> = {
   relay_down: TriangleAlert,
   relay_up: BadgeCheck,
   payouts_stuck: Wallet,
+  report_new: Flag,
+  report_resolved: BadgeCheck,
+  store_suspended: TriangleAlert,
+  account_suspended: TriangleAlert,
 };
 
 /**
@@ -51,11 +55,13 @@ export function NotificationsList({ bottomInset = 32 }: { bottomInset?: number }
 
   const open = (n: AppNotification) => {
     // Décision de la modération : le vendeur retrouve le détail dans « Vérification ».
-    if (n.kind === 'store_verified' || n.kind === 'store_rejected') router.push('/verification');
+    if (n.kind === 'store_verified' || n.kind === 'store_rejected' || n.kind === 'store_suspended') router.push('/verification');
     // Décision sur une annonce : le vendeur retrouve le détail dans « Publicité et visibilité ».
     else if (n.kind === 'ad_active' || n.kind === 'ad_rejected') router.push('/ads');
     // Retrait envoyé ou échoué : le détail est dans le portefeuille.
     else if (n.kind === 'payout_paid' || n.kind === 'payout_failed') router.push('/wallet');
+    // Nouveau signalement : l'équipe le traite dans Modération > Signalements.
+    else if (n.kind === 'report_new') router.push({ pathname: '/moderation', params: { tab: 'reports' } });
     else if (n.orderId) router.push({ pathname: '/order/[id]', params: { id: n.orderId } });
     else if (n.productId) router.push({ pathname: '/product/[id]', params: { id: n.productId } });
     else if (n.storeId) {

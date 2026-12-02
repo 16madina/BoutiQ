@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DEMO_DATA, feedProducts, getCategory, getStore } from '@/api/catalog';
 import { remoteStores, useRemoteCatalog } from '@/api/remoteCatalog';
+import { isStoreBlocked } from '@/api/safety';
 import { EmptyState } from '@/components/EmptyState';
 import { PressableScale } from '@/components/PressableScale';
 import { useMasonryMetrics } from '@/components/ProductMasonryGrid';
@@ -111,7 +112,7 @@ export function HomeFeed({ header, bottomInset }: { header: ReactElement; bottom
   }, [loadCampaigns, syncedAt]);
 
   const sections = useMemo(() => {
-    const remote = remoteStores().filter((s) => s.id !== ownSlug);
+    const remote = remoteStores().filter((s) => s.id !== ownSlug && !isStoreBlocked(s.id));
     const ids = new Set(remote.map((s) => s.id));
     return composeFeed({
       products: feed.items,
@@ -119,7 +120,7 @@ export function HomeFeed({ header, bottomInset }: { header: ReactElement; bottom
       config,
       campaigns,
       pool: feedProducts(),
-      stores: [...remote, ...(DEMO_DATA ? STORES.filter((s) => !ids.has(s.id)) : [])],
+      stores: [...remote, ...(DEMO_DATA ? STORES.filter((s) => !ids.has(s.id) && !isStoreBlocked(s.id)) : [])],
       campaignStores: [ownSlug ? getStore(ownSlug) : undefined].filter((s): s is NonNullable<typeof s> => !!s),
       ...signals,
       categoryName: (id) => getCategory(id)?.name ?? id,

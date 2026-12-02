@@ -1,18 +1,20 @@
 import { router } from 'expo-router';
-import { ChevronLeft, SearchX, Share2 } from 'lucide-react-native';
+import { Ban, ChevronLeft, Flag, MoreHorizontal, SearchX, Share2 } from 'lucide-react-native';
 import type { FlashListRef } from '@shopify/flash-list';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { storefrontProducts } from '@/api/catalog';
 import { useRemoteCatalog } from '@/api/remoteCatalog';
+import { blockStore, isStoreBlocked, unblock, useBlocks } from '@/api/safety';
 import { recordRemoteView } from '@/api/sellerSync';
 import { getStorefront, getStorefrontSections } from '@/api/storefront';
 import { CircleIconButton } from '@/components/CircleIconButton';
 import { EmptyState } from '@/components/EmptyState';
 import { ProductMasonryGrid } from '@/components/ProductMasonryGrid';
+import { useSafetyFlow } from '@/components/SafetySheets';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import {
   activeFilterCount,
@@ -139,6 +141,33 @@ export function StorefrontScreen({ id, owner, bottomInset }: { id: string; owner
     if (remoteStoreId) recordRemoteView(remoteStoreId).catch(() => {});
   }, [remoteStoreId]);
 
+  // Signaler ou bloquer la boutique (pas la sienne, ni depuis l'espace vendeur).
+  const canModerate = !!sf && !owner && !sf.isOwn;
+  const remoteBlocks = useBlocks((s) => s.remote);
+  const localBlocks = useBlocks((s) => s.local);
+  const blocks = useMemo(() => [...remoteBlocks, ...localBlocks], [remoteBlocks, localBlocks]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const blocked = useMemo(() => (sf ? isStoreBlocked(sf.store.id) : false), [sf, blocks]);
+  const safety = useSafetyFlow({
+    subject: { target: 'store', storeId: sf?.store.remoteId, ref: sf?.store.id, label: sf?.store.name },
+    menuTitle: sf?.store.name ?? 'Boutique',
+    reportLabel: 'Signaler cette boutique',
+    block:
+      sf && !blocked
+        ? {
+            name: sf.store.name,
+            kind: 'store',
+            label: 'Bloquer cette boutique',
+            run: () => blockStore(sf.store),
+            onDone: () => (router.canGoBack() ? router.back() : router.replace('/')),
+          }
+        : undefined,
+  });
+  const unblockStore = () => {
+    const entry = blocks.find((b) => b.slug === sf?.store.id || (!!b.storeId && b.storeId === sf?.store.remoteId));
+    if (entry) unblock(entry).catch(() => {});
+  };
+
   if (!sf || !sections) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -187,6 +216,29 @@ export function StorefrontScreen({ id, owner, bottomInset }: { id: string; owner
         }}
       />
       </View>
+
+      {canModerate && (
+        <View style={styles.safety}>
+          {blocked ? (
+            <Text style={styles.blockedNote}>Vous avez bloqué cette boutique : elle n’apparaît plus dans votre accueil ni vos recherches.</Text>
+          ) : null}
+          <View style={styles.safetyRow}>
+            <Pressable onPress={safety.openReport} style={styles.safetyLink} accessibilityRole="button" accessibilityLabel="Signaler cette boutique">
+              <Flag size={15} color={colors.textSecondary} strokeWidth={1.9} />
+              <Text style={styles.safetyText}>Signaler</Text>
+            </Pressable>
+            <Pressable
+              onPress={blocked ? unblockStore : safety.openBlock}
+              style={styles.safetyLink}
+              accessibilityRole="button"
+              accessibilityLabel={blocked ? 'Débloquer cette boutique' : 'Bloquer cette boutique'}
+            >
+              <Ban size={15} color={colors.textSecondary} strokeWidth={1.9} />
+              <Text style={styles.safetyText}>{blocked ? 'Débloquer' : 'Bloquer'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       {!empty && (
         <View style={styles.catalog} onLayout={(e) => (catalogY.current = e.nativeEvent.layout.y)}>
@@ -277,9 +329,16 @@ export function StorefrontScreen({ id, owner, bottomInset }: { id: string; owner
             <ChevronLeft size={22} strokeWidth={1.9} color={colors.text} />
           </CircleIconButton>
         )}
-        <CircleIconButton variant="glass" size={42} onPress={() => setSheet('share')} accessibilityLabel="Partager la boutique">
-          <Share2 size={19} strokeWidth={1.8} color={colors.text} />
-        </CircleIconButton>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {canModerate && (
+            <CircleIconButton variant="glass" size={42} onPress={safety.openMenu} accessibilityLabel="Signaler ou bloquer la boutique">
+              <MoreHorizontal size={20} strokeWidth={1.9} color={colors.text} />
+            </CircleIconButton>
+          )}
+          <CircleIconButton variant="glass" size={42} onPress={() => setSheet('share')} accessibilityLabel="Partager la boutique">
+            <Share2 size={19} strokeWidth={1.8} color={colors.text} />
+          </CircleIconButton>
+        </View>
       </Animated.View>
 
       <StoreContactSheet sf={sf} visible={sheet === 'contact'} onClose={() => setSheet(null)} />
@@ -293,6 +352,7 @@ export function StorefrontScreen({ id, owner, bottomInset }: { id: string; owner
         palette={palette}
         resultCount={resultCount}
       />
+      {canModerate && safety.sheets}
     </View>
   );
 }
@@ -303,5 +363,10 @@ const styles = StyleSheet.create({
   clear: { fontFamily: fonts.semibold, fontSize: 14, paddingHorizontal: spacing.screen, paddingVertical: 4 },
   sticky: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.surface },
   statusBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: 'rgba(250,246,240,0.96)' },
+  safety: { paddingHorizontal: spacing.screen, paddingTop: 18, gap: 8 },
+  safetyRow: { flexDirection: 'row', justifyContent: 'center', gap: 22 },
+  safetyLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
+  safetyText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.textSecondary },
+  blockedNote: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSecondary, textAlign: 'center' },
   topBar: { position: 'absolute', left: spacing.screen, right: spacing.screen, flexDirection: 'row', justifyContent: 'space-between' },
 });

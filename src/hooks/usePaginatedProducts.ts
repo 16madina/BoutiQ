@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fetchProducts } from '@/api/catalog';
 import { useRemoteCatalog } from '@/api/remoteCatalog';
+import { useBlocks } from '@/api/safety';
 import type { Product, ProductQuery } from '@/types';
 
 type Status = 'loading' | 'ready' | 'error';
@@ -23,7 +24,9 @@ export function usePaginatedProducts(query: ProductQuery) {
   const inFlight = useRef<AbortController | null>(null);
   // Recharge une fois quand le catalogue réel (Supabase) arrive, s'il contient des produits.
   const remoteVersion = useRemoteCatalog((s) => (s.products.length ? s.syncedAt : undefined));
-  const queryKey = JSON.stringify(query) + (remoteVersion ?? '');
+  // Boutique bloquée ou débloquée : la liste est relue.
+  const blocked = useBlocks((s) => [...s.remote, ...s.local].map((b) => b.key).join(','));
+  const queryKey = JSON.stringify(query) + (remoteVersion ?? '') + blocked;
   const queryRef = useRef(query);
   queryRef.current = query;
 

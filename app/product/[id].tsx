@@ -6,8 +6,10 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Flag,
   MessageCircle,
   Minus,
+  MoreHorizontal,
   Plus,
   Search,
   SearchX,
@@ -28,6 +30,7 @@ import { getCategory, getStore, moreFromStore, peekProduct, similarProducts } fr
 import { openConversation } from '@/api/messages';
 import { promoSummary, usePublicPromos } from '@/api/promo';
 import { useRemoteCatalog } from '@/api/remoteCatalog';
+import { blockStore } from '@/api/safety';
 import { getStorefront } from '@/api/storefront';
 import { CartIconButton } from '@/components/CartIconButton';
 import { CircleIconButton } from '@/components/CircleIconButton';
@@ -37,6 +40,7 @@ import { FollowButton } from '@/components/FollowButton';
 import { GlassSurface, glassBorder } from '@/components/GlassSurface';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ProductRail } from '@/components/ProductRail';
+import { useSafetyFlow } from '@/components/SafetySheets';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { StoreAvatar } from '@/components/StoreAvatar';
 import { ProductGallery } from '@/components/product/ProductGallery';
@@ -117,6 +121,24 @@ export default function ProductScreen() {
   useEffect(() => {
     if (viewedId && viewedCategory) useHistory.getState().viewProduct({ id: viewedId, categoryId: viewedCategory });
   }, [viewedId, viewedCategory]);
+
+  // Signaler le produit, ou bloquer sa boutique (pas pour ses propres produits).
+  const sellerStore = product ? getStore(product.storeId) : undefined;
+  const ownProduct = !!ownSlug && ownSlug === product?.storeId;
+  const safety = useSafetyFlow({
+    subject: { target: 'product', productId: product?.id, storeId: sellerStore?.remoteId, ref: product?.id, label: product?.name },
+    menuTitle: product?.name ?? 'Produit',
+    reportLabel: 'Signaler ce produit',
+    block: sellerStore
+      ? {
+          name: sellerStore.name,
+          kind: 'store',
+          label: 'Bloquer cette boutique',
+          run: () => blockStore(sellerStore),
+          onDone: () => (router.canGoBack() ? router.back() : router.replace('/')),
+        }
+      : undefined,
+  });
 
   if (!product) {
     return (
@@ -266,6 +288,11 @@ export default function ProductScreen() {
             <CircleIconButton variant="glass" size={40} onPress={onShare} accessibilityLabel="Partager">
               <Share2 size={18} strokeWidth={1.8} color={colors.text} />
             </CircleIconButton>
+            {!ownProduct && (
+              <CircleIconButton variant="glass" size={40} onPress={safety.openMenu} accessibilityLabel="Signaler ou bloquer">
+                <MoreHorizontal size={19} strokeWidth={1.9} color={colors.text} />
+              </CircleIconButton>
+            )}
           </View>
         </ProductGallery>
 
@@ -595,6 +622,13 @@ export default function ProductScreen() {
           actionLabel={store ? 'Voir tout' : undefined}
           onAction={openStore}
         />
+
+        {!ownProduct && (
+          <Pressable onPress={safety.openReport} style={({ pressed }) => [styles.reportLink, pressed && { opacity: 0.6 }]} accessibilityRole="button">
+            <Flag size={15} color={colors.textSecondary} strokeWidth={1.9} />
+            <Text style={styles.reportText}>Signaler ce produit</Text>
+          </Pressable>
+        )}
       </ScrollView>
 
       {/* Barre d'achat translucide */}
@@ -626,6 +660,7 @@ export default function ProductScreen() {
           </>
         )}
       </View>
+      {!ownProduct && safety.sheets}
     </View>
   );
 }
@@ -784,4 +819,6 @@ const styles = StyleSheet.create({
     borderTopWidth: glassBorder.borderWidth,
     borderTopColor: colors.border,
   },
+  reportLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: 18 },
+  reportText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.textSecondary },
 });

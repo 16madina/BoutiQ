@@ -17,6 +17,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { pullProfile } from '@/api/account';
 import { syncRemoteCatalog } from '@/api/remoteCatalog';
+import { useBlocks } from '@/api/safety';
 import { pullShopData, startShopSync } from '@/api/shopSync';
 import { colors, isDark } from '@/theme';
 import { isPhonePreview, PREVIEW_INSETS } from '@/utils/devicePreview';
@@ -51,6 +52,8 @@ export default function RootLayout() {
       useShop.getState().purgeDemo();
       pullShopData().catch(() => {});
       pullProfile().catch(() => {});
+      // Comptes et boutiques bloqués : cachés de l'accueil et de la recherche.
+      useBlocks.getState().refresh().catch(() => {});
     });
     startShopSync();
     // Compte confirmé hors de l'app (lien reçu par e-mail) : la connexion est retrouvée au démarrage.

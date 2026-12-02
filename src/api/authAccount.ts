@@ -1,6 +1,7 @@
 import { pullProfile } from '@/api/account';
 import { pullSellerData } from '@/api/sellerSync';
 import { syncRemoteCatalog } from '@/api/remoteCatalog';
+import { useBlocks } from '@/api/safety';
 import { pullShopData } from '@/api/shopSync';
 import { removeImages } from '@/lib/media';
 import { currentUser, ensureSession } from '@/lib/session';
@@ -89,7 +90,7 @@ export async function signInWithEmail(email: string, password: string) {
   if (error || !data.user) throw new Error(message(error ?? {}));
   remember(data.user);
   // Boutique, profil, favoris du compte : relus depuis Supabase.
-  await Promise.allSettled([pullSellerData(), pullProfile(), pullShopData()]);
+  await Promise.allSettled([pullSellerData(), pullProfile(), pullShopData(), useBlocks.getState().refresh()]);
 }
 
 /** Au démarrage : retrouve la connexion (par exemple après avoir confirmé l'e-mail hors de l'app). */
@@ -119,6 +120,7 @@ export async function signOutAccount() {
       await supabase.auth.signOut();
       useSeller.setState({ store: null, details: null, products: [], storeViews: 0, space: 'buyer', productDraft: null });
       useProfile.getState().update({ fullName: '', phone: '', city: '', address: '', avatar: undefined, memberSince: undefined });
+      useBlocks.setState({ remote: [] });
     }
   }
   signOut();
@@ -130,6 +132,7 @@ function forgetEverything() {
   useProfile.getState().update({ fullName: '', phone: '', city: '', address: '', avatar: undefined, memberSince: undefined });
   useShop.setState({ cart: [], favorites: {}, followedStores: {}, promoCodes: {} });
   useSettings.getState().set({ biometricLock: false });
+  useBlocks.setState({ remote: [], local: [] });
   useAuth.getState().signOut();
 }
 
