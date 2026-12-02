@@ -1,22 +1,22 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { MailCheck, MessageSquareText, ShieldCheck, X } from 'lucide-react-native';
+import { Image } from 'expo-image';
+import { Lock, Mail, MailCheck, MessageSquareText, ShieldCheck, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, FadeInRight, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { checkEmailConfirmed, isEmail, MIN_PASSWORD, recordConsent, resendConfirmation, signInWithEmail, signUpWithEmail } from '@/api/authAccount';
 import { AgeTermsCheck } from '@/components/AgeTermsCheck';
-import { BrandLogo } from '@/components/BrandLogo';
-import { CircleIconButton } from '@/components/CircleIconButton';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { AUTH, AuthBackground, AuthButton, AuthCard, AuthInput, AuthTitle, OrDivider, SocialButtons } from '@/components/auth/AuthUI';
 import { FormField, SelectField } from '@/components/seller/FormField';
 import { AUTH_DEMO_MODE, COUNTRIES, DEMO_OTP_CODE, SMS_AUTH_AVAILABLE, useAuth, type CountryCode } from '@/store/useAuth';
 import { usePicker, usePickerResult } from '@/store/usePicker';
-import { colors, fonts, radii, spacing, typography } from '@/theme';
+import { colors, fonts, radii, spacing } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 const RESEND_SECONDS = 30;
+const LOGO = require('../assets/brand/logo-horizontal.png');
 
 /**
  * Connexion : par e-mail et mot de passe (toujours), et par SMS quand un fournisseur est configuré.
@@ -25,6 +25,10 @@ const RESEND_SECONDS = 30;
 export default function AuthScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // Maquette : la photo reste visible à gauche, le formulaire est décalé à droite.
+  const wide = width >= 900;
+  const leftSpace = wide ? Math.max(width * 0.42, width - 620) : width < 420 ? Math.round(width * 0.07) : Math.min(Math.round(width * 0.18), 140);
   const requestOtp = useAuth((s) => s.requestOtp);
   const verifyOtp = useAuth((s) => s.verifyOtp);
   const openPicker = usePicker((s) => s.open);
@@ -173,249 +177,266 @@ export default function AuthScreen() {
     else router.back();
   };
 
+  const switchMode = () => {
+    setMode(mode === 'signup' ? 'signin' : 'signup');
+    setError(null);
+    setInfo(null);
+    setConsentMissing(false);
+  };
+  const soon = (provider: string) => {
+    setError(null);
+    setInfo(`La connexion avec ${provider} arrive bientôt. En attendant, utilisez votre e-mail.`);
+  };
+
+  const consent = (
+    <AgeTermsCheck
+      checked={accepted}
+      onChange={(v) => {
+        setAccepted(v);
+        setConsentMissing(false);
+        setError(null);
+      }}
+      error={consentMissing}
+    />
+  );
+
+  const heading =
+    method === 'email' && emailStep === 'confirm'
+      ? { title: 'Confirmez votre e-mail', subtitle: 'Plus qu’une étape avant de commencer.' }
+      : method === 'sms'
+        ? { title: step === 'code' ? 'Code reçu par SMS' : 'Connexion', subtitle: 'Pas de mot de passe à retenir.' }
+        : mode === 'signup'
+          ? { title: 'Créer mon compte', subtitle: 'Votre univers shopping commence ici.' }
+          : { title: 'Connexion', subtitle: 'Heureux de vous revoir.' };
+
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <CircleIconButton size={40} onPress={back} accessibilityLabel="Retour">
-          <X size={20} strokeWidth={1.8} color={colors.text} />
-        </CircleIconButton>
+      <AuthBackground wide={wide} />
+
+      <View style={[styles.top, { paddingTop: insets.top + 10 }]}>
+        <Pressable onPress={back} style={styles.close} accessibilityRole="button" accessibilityLabel="Retour" hitSlop={8}>
+          <X size={22} strokeWidth={2} color="#fff" />
+        </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Animated.View entering={FadeInDown.duration(350)}>
-          <BrandLogo size={40} showTagline={false} />
-        </Animated.View>
-
-        {SMS_AUTH_AVAILABLE && emailStep === 'form' && step === 'phone' && (
-          <View style={styles.methods} accessibilityRole="tablist">
-            {(['email', 'sms'] as const).map((m) => {
-              const on = m === method;
-              return (
-                <Pressable
-                  key={m}
-                  onPress={() => {
-                    setMethod(m);
-                    setError(null);
-                  }}
-                  style={[styles.method, on && styles.methodOn]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: on }}
-                >
-                  <Text style={[styles.methodText, on && { color: colors.white }]}>{m === 'email' ? 'E-mail' : 'Téléphone (SMS)'}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-
-        {method === 'email' && emailStep === 'confirm' ? (
-          <Animated.View key="confirm" entering={FadeInRight.duration(320)} style={{ gap: spacing.xl }}>
-            <View style={styles.mailIcon}>
-              <MailCheck size={30} color={colors.cognac} strokeWidth={1.6} />
-            </View>
-            <View>
-              <Text style={typography.h1}>Confirmez votre e-mail</Text>
-              <Text style={styles.subtitle}>
-                Nous avons envoyé un message à <Text style={{ fontFamily: fonts.semibold, color: colors.text }}>{email.trim()}</Text>. Ouvrez-le, touchez le lien, puis revenez ici.
-              </Text>
-            </View>
-            {error ? <Text style={[styles.error, { marginTop: 0, textAlign: 'left' }]}>{error}</Text> : null}
-            {info ? <Text style={styles.info}>{info}</Text> : null}
-            <PrimaryButton label={loading ? 'Vérification…' : 'J’ai confirmé mon e-mail'} onPress={confirmEmail} disabled={loading} />
-            <Text onPress={resend} style={styles.resend} accessibilityRole="button">
-              Renvoyer l’e-mail
-            </Text>
+      <ScrollView
+        contentContainerStyle={[styles.body, { paddingTop: insets.top + (wide ? 24 : 58), paddingBottom: insets.bottom + 36, paddingLeft: leftSpace }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.column}>
+          <Animated.View entering={FadeInDown.duration(350)} style={{ alignItems: 'center', gap: 14 }}>
+            <Image source={LOGO} style={styles.logo} contentFit="contain" accessibilityLabel="BoutiQ" />
+            <AuthTitle title={heading.title} subtitle={heading.subtitle} />
           </Animated.View>
-        ) : method === 'email' ? (
-          <Animated.View key={`email-${mode}`} entering={FadeInDown.duration(350)} style={{ gap: spacing.xl }}>
-            <View>
-              <Text style={typography.h1}>{mode === 'signup' ? 'Créer mon compte' : 'Connexion'}</Text>
-              <Text style={styles.subtitle}>
-                {mode === 'signup'
-                  ? 'Votre boutique, vos commandes et vos favoris sont gardés et vous suivent sur tous vos appareils.'
-                  : 'Retrouvez votre boutique, vos commandes et vos favoris.'}
-              </Text>
-            </View>
-            <FormField
-              label="Adresse e-mail"
-              value={email}
-              onChangeText={(t) => {
-                setEmail(t);
-                setError(null);
-              }}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              autoComplete="email"
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="nom@exemple.com"
-              returnKeyType="next"
-            />
-            <FormField
-              label="Mot de passe"
-              hint={mode === 'signup' ? `Au moins ${MIN_PASSWORD} caractères.` : undefined}
-              value={password}
-              onChangeText={(t) => {
-                setPassword(t);
-                setError(null);
-              }}
-              secureTextEntry
-              textContentType={mode === 'signup' ? 'newPassword' : 'password'}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={error}
-              onSubmitEditing={submitEmail}
-              returnKeyType="go"
-            />
-            {mode === 'signup' && (
-              <AgeTermsCheck
-                checked={accepted}
-                onChange={(v) => {
-                  setAccepted(v);
-                  setConsentMissing(false);
-                  setError(null);
-                }}
-                error={consentMissing}
-              />
-            )}
-            <PrimaryButton
-              label={loading ? 'Un instant…' : mode === 'signup' ? 'Créer mon compte' : 'Me connecter'}
-              onPress={submitEmail}
-              disabled={loading || !email.trim() || !password}
-            />
-            <Text
-              onPress={() => {
-                setMode(mode === 'signup' ? 'signin' : 'signup');
-                setError(null);
-              }}
-              style={styles.resend}
-              accessibilityRole="button"
-            >
-              {mode === 'signup' ? 'J’ai déjà un compte' : 'Créer un compte'}
-            </Text>
-            <View style={styles.reassure}>
-              <ShieldCheck size={16} color={colors.cognac} strokeWidth={1.8} />
-              <Text style={styles.reassureText}>Votre e-mail n’est jamais affiché publiquement.</Text>
-            </View>
-          </Animated.View>
-        ) : step === 'phone' ? (
-          <Animated.View key="phone" entering={FadeInDown.duration(350)} style={{ gap: spacing.xl }}>
-            <View>
-              <Text style={typography.h1}>Connexion</Text>
-              <Text style={styles.subtitle}>Entrez votre numéro : nous vous envoyons un code par SMS. Pas de mot de passe à retenir.</Text>
-            </View>
-            <SelectField
-              label="Pays"
-              value={`${country.name} (${country.dial})`}
-              placeholder="Choisir"
-              leading={<Text style={{ fontSize: 20 }}>{country.flag}</Text>}
-              onPress={() => openPicker('country', countryCode)}
-            />
-            <FormField
-              label="Numéro de téléphone"
-              value={local}
-              onChangeText={(t) => {
-                setLocal(t.replace(/[^\d ]/g, ''));
-                setError(null);
-              }}
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              autoComplete="tel"
-              placeholder={'0'.repeat(country.digits).replace(/(\d{2})(?=\d)/g, '$1 ')}
-              prefix={<Text style={styles.dial}>{country.dial}</Text>}
-              error={error}
-              onSubmitEditing={sendCode}
-              returnKeyType="send"
-            />
-            <AgeTermsCheck
-              checked={accepted}
-              onChange={(v) => {
-                setAccepted(v);
-                setConsentMissing(false);
-                setError(null);
-              }}
-              error={consentMissing}
-            />
-            <PrimaryButton label={loading ? 'Envoi…' : 'Recevoir le code'} onPress={sendCode} disabled={loading || digits.length === 0} />
-            <View style={styles.reassure}>
-              <ShieldCheck size={16} color={colors.cognac} strokeWidth={1.8} />
-              <Text style={styles.reassureText}>Votre numéro n’est jamais affiché publiquement.</Text>
-            </View>
-          </Animated.View>
-        ) : (
-          <Animated.View key="code" entering={FadeInRight.duration(320)} style={{ gap: spacing.xl }}>
-            <View>
-              <Text style={typography.h1}>Code reçu par SMS</Text>
-              <Text style={styles.subtitle}>
-                Saisissez le code à 6 chiffres envoyé au <Text style={{ fontFamily: fonts.semibold, color: colors.text }}>{fullPhone}</Text>
-              </Text>
-            </View>
 
-            {AUTH_DEMO_MODE && (
-              <View style={styles.demo}>
-                <MessageSquareText size={18} color={colors.chocolate} strokeWidth={1.8} />
-                <Text style={styles.demoText}>
-                  Mode démo : aucun SMS n’est envoyé. Code : <Text style={{ fontFamily: fonts.bold }}>{DEMO_OTP_CODE}</Text>
-                </Text>
-              </View>
-            )}
+          <Animated.View entering={FadeInDown.delay(80).duration(380)}>
+            <AuthCard>
+              {SMS_AUTH_AVAILABLE && emailStep === 'form' && step === 'phone' && (
+                <View style={styles.methods} accessibilityRole="tablist">
+                  {(['email', 'sms'] as const).map((m) => {
+                    const on = m === method;
+                    return (
+                      <Pressable
+                        key={m}
+                        onPress={() => {
+                          setMethod(m);
+                          setError(null);
+                        }}
+                        style={[styles.method, on && styles.methodOn]}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: on }}
+                      >
+                        <Text style={[styles.methodText, on && { color: colors.white }]}>{m === 'email' ? 'E-mail' : 'Téléphone (SMS)'}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
 
-            <Pressable onPress={() => codeInput.current?.focus()} accessibilityLabel="Saisir le code">
-              <Animated.View style={[styles.codeRow, shakeStyle]}>
-                {Array.from({ length: 6 }).map((_, i) => {
-                  const filled = i < code.length;
-                  const current = i === code.length;
-                  return (
-                    <View key={i} style={[styles.codeBox, current && styles.codeBoxActive, filled && styles.codeBoxFilled]}>
-                      <Text style={styles.codeDigit}>{code[i] ?? ''}</Text>
+              {method === 'email' && emailStep === 'confirm' ? (
+                <Animated.View key="confirm" entering={FadeInRight.duration(320)} style={{ gap: 18 }}>
+                  <View style={styles.mailIcon}>
+                    <MailCheck size={30} color={AUTH.link} strokeWidth={1.6} />
+                  </View>
+                  <Text style={styles.cardText}>
+                    Nous avons envoyé un message à <Text style={{ fontFamily: fonts.semibold, color: AUTH.ink }}>{email.trim()}</Text>. Ouvrez-le, touchez le lien, puis revenez ici.
+                  </Text>
+                  {error ? <Text style={styles.errorLeft}>{error}</Text> : null}
+                  {info ? <Text style={styles.info}>{info}</Text> : null}
+                  <AuthButton label={loading ? 'Vérification…' : 'J’ai confirmé mon e-mail'} onPress={confirmEmail} loading={loading} />
+                  <Text onPress={resend} style={styles.resend} accessibilityRole="button">
+                    Renvoyer l’e-mail
+                  </Text>
+                </Animated.View>
+              ) : method === 'email' ? (
+                <Animated.View key={`email-${mode}`} entering={FadeInDown.duration(320)} style={{ gap: 16 }}>
+                  <AuthInput
+                    label="Adresse e-mail"
+                    icon={Mail}
+                    value={email}
+                    onChangeText={(t) => {
+                      setEmail(t);
+                      setError(null);
+                    }}
+                    keyboardType="email-address"
+                    textContentType="emailAddress"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    placeholder="nom@exemple.com"
+                    returnKeyType="next"
+                  />
+                  <AuthInput
+                    label="Mot de passe"
+                    icon={Lock}
+                    secure
+                    hint={mode === 'signup' ? `Au moins ${MIN_PASSWORD} caractères.` : undefined}
+                    error={error}
+                    value={password}
+                    onChangeText={(t) => {
+                      setPassword(t);
+                      setError(null);
+                    }}
+                    textContentType={mode === 'signup' ? 'newPassword' : 'password'}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    placeholder="••••••••"
+                    onSubmitEditing={submitEmail}
+                    returnKeyType="go"
+                  />
+                  {mode === 'signup' && consent}
+                  <AuthButton
+                    label={loading ? 'Un instant…' : mode === 'signup' ? 'Créer mon compte' : 'Me connecter'}
+                    onPress={submitEmail}
+                    loading={loading}
+                    disabled={!email.trim() || !password}
+                  />
+                  <OrDivider />
+                  <SocialButtons onGoogle={() => soon('Google')} onPlay={() => soon('Play Store')} />
+                  {info ? <Text style={styles.info}>{info}</Text> : null}
+                  <Text style={styles.switchText}>
+                    {mode === 'signup' ? 'J’ai déjà un compte ? ' : 'Pas encore de compte ? '}
+                    <Text onPress={switchMode} style={styles.switchLink} accessibilityRole="button">
+                      {mode === 'signup' ? 'Se connecter' : 'Créer un compte'}
+                    </Text>
+                  </Text>
+                  <View style={styles.reassure}>
+                    <ShieldCheck size={18} color={AUTH.brown} strokeWidth={1.8} />
+                    <Text style={styles.reassureText}>Votre e-mail n’est jamais affiché publiquement.</Text>
+                  </View>
+                </Animated.View>
+              ) : step === 'phone' ? (
+                <Animated.View key="phone" entering={FadeInDown.duration(320)} style={{ gap: 16 }}>
+                  <Text style={styles.cardText}>Entrez votre numéro : nous vous envoyons un code par SMS.</Text>
+                  <SelectField
+                    label="Pays"
+                    value={`${country.name} (${country.dial})`}
+                    placeholder="Choisir"
+                    leading={<Text style={{ fontSize: 20 }}>{country.flag}</Text>}
+                    onPress={() => openPicker('country', countryCode)}
+                  />
+                  <FormField
+                    label="Numéro de téléphone"
+                    value={local}
+                    onChangeText={(t) => {
+                      setLocal(t.replace(/[^\d ]/g, ''));
+                      setError(null);
+                    }}
+                    keyboardType="phone-pad"
+                    textContentType="telephoneNumber"
+                    autoComplete="tel"
+                    placeholder={'0'.repeat(country.digits).replace(/(\d{2})(?=\d)/g, '$1 ')}
+                    prefix={<Text style={styles.dial}>{country.dial}</Text>}
+                    error={error}
+                    onSubmitEditing={sendCode}
+                    returnKeyType="send"
+                  />
+                  {consent}
+                  <AuthButton label={loading ? 'Envoi…' : 'Recevoir le code'} onPress={sendCode} loading={loading} disabled={digits.length === 0} />
+                  <View style={styles.reassure}>
+                    <ShieldCheck size={18} color={AUTH.brown} strokeWidth={1.8} />
+                    <Text style={styles.reassureText}>Votre numéro n’est jamais affiché publiquement.</Text>
+                  </View>
+                </Animated.View>
+              ) : (
+                <Animated.View key="code" entering={FadeInRight.duration(320)} style={{ gap: 18 }}>
+                  <Text style={styles.cardText}>
+                    Saisissez le code à 6 chiffres envoyé au <Text style={{ fontFamily: fonts.semibold, color: AUTH.ink }}>{fullPhone}</Text>
+                  </Text>
+                  {AUTH_DEMO_MODE && (
+                    <View style={styles.demo}>
+                      <MessageSquareText size={18} color={colors.chocolate} strokeWidth={1.8} />
+                      <Text style={styles.demoText}>
+                        Mode démo : aucun SMS n’est envoyé. Code : <Text style={{ fontFamily: fonts.bold }}>{DEMO_OTP_CODE}</Text>
+                      </Text>
                     </View>
-                  );
-                })}
-              </Animated.View>
-              <TextInput
-                ref={codeInput}
-                value={code}
-                onChangeText={(t) => {
-                  const v = t.replace(/\D/g, '').slice(0, 6);
-                  setCode(v);
-                  setError(null);
-                  if (v.length === 6) submitCode(v);
-                }}
-                keyboardType="number-pad"
-                textContentType="oneTimeCode"
-                autoComplete="sms-otp"
-                maxLength={6}
-                autoFocus
-                style={styles.hiddenInput}
-                caretHidden
-              />
-            </Pressable>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-
-            <PrimaryButton label={loading ? 'Vérification…' : 'Valider'} onPress={() => submitCode(code)} disabled={loading || code.length < 6} />
-            <Text
-              onPress={cooldown > 0 ? undefined : sendCode}
-              style={[styles.resend, cooldown > 0 && { color: colors.textMuted }]}
-              accessibilityRole="button"
-            >
-              {cooldown > 0 ? `Renvoyer le code dans ${cooldown} s` : 'Renvoyer le code'}
-            </Text>
+                  )}
+                  <Pressable onPress={() => codeInput.current?.focus()} accessibilityLabel="Saisir le code">
+                    <Animated.View style={[styles.codeRow, shakeStyle]}>
+                      {Array.from({ length: 6 }).map((_, i) => {
+                        const filled = i < code.length;
+                        const current = i === code.length;
+                        return (
+                          <View key={i} style={[styles.codeBox, current && styles.codeBoxActive, filled && styles.codeBoxFilled]}>
+                            <Text style={styles.codeDigit}>{code[i] ?? ''}</Text>
+                          </View>
+                        );
+                      })}
+                    </Animated.View>
+                    <TextInput
+                      ref={codeInput}
+                      value={code}
+                      onChangeText={(t) => {
+                        const v = t.replace(/\D/g, '').slice(0, 6);
+                        setCode(v);
+                        setError(null);
+                        if (v.length === 6) submitCode(v);
+                      }}
+                      keyboardType="number-pad"
+                      textContentType="oneTimeCode"
+                      autoComplete="sms-otp"
+                      maxLength={6}
+                      autoFocus
+                      style={styles.hiddenInput}
+                      caretHidden
+                    />
+                  </Pressable>
+                  {error ? <Text style={styles.error}>{error}</Text> : null}
+                  <AuthButton label={loading ? 'Vérification…' : 'Valider'} onPress={() => submitCode(code)} loading={loading} disabled={code.length < 6} />
+                  <Text
+                    onPress={cooldown > 0 ? undefined : sendCode}
+                    style={[styles.resend, cooldown > 0 && { color: colors.textMuted }]}
+                    accessibilityRole="button"
+                  >
+                    {cooldown > 0 ? `Renvoyer le code dans ${cooldown} s` : 'Renvoyer le code'}
+                  </Text>
+                </Animated.View>
+              )}
+            </AuthCard>
           </Animated.View>
-        )}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  top: { paddingHorizontal: spacing.screen },
-  body: { paddingHorizontal: spacing.screen + 4, paddingTop: spacing.lg, gap: spacing.xxl },
+  screen: { flex: 1, backgroundColor: '#F3E7DA' },
+  top: { position: 'absolute', zIndex: 2, left: spacing.screen, top: 0 },
+  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(60,40,28,0.35)' },
+  body: { flexGrow: 1, paddingRight: 12, justifyContent: 'center' },
+  column: { width: '100%', maxWidth: 540, alignSelf: 'center', gap: 22 },
+  logo: { width: 210, height: 68 },
+  cardText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: AUTH.body },
+  errorLeft: { fontFamily: fonts.medium, fontSize: 13.5, color: AUTH.error },
+  switchText: { fontFamily: fonts.regular, fontSize: 15.5, color: AUTH.link, textAlign: 'center' },
+  switchLink: { fontFamily: fonts.bold, fontSize: 17, color: AUTH.brown, textDecorationLine: 'underline' },
   subtitle: { fontFamily: fonts.regular, fontSize: 15, color: colors.textSecondary, marginTop: 6, lineHeight: 21 },
   dial: { fontFamily: fonts.semibold, fontSize: 16, color: colors.text },
   reassure: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
-  reassureText: { fontFamily: fonts.regular, fontSize: 13, color: colors.textSecondary },
+  reassureText: { fontFamily: fonts.regular, fontSize: 13.5, color: AUTH.body },
   demo: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: radii.md, backgroundColor: colors.tint, borderWidth: 1, borderColor: colors.champagne },
   demoText: { flex: 1, fontFamily: fonts.regular, fontSize: 13.5, color: colors.chocolate },
   codeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
