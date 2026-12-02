@@ -2,14 +2,14 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { Lock, Mail, MailCheck, MessageSquareText, ShieldCheck, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, FadeInRight, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { checkEmailConfirmed, isEmail, MIN_PASSWORD, recordConsent, resendConfirmation, signInWithEmail, signUpWithEmail } from '@/api/authAccount';
 import { signInWithProvider, type SocialProvider } from '@/api/socialAuth';
 import { AgeTermsCheck } from '@/components/AgeTermsCheck';
-import { AUTH, AuthBackground, AuthButton, AuthCard, AuthInput, AuthTitle, OrDivider, SocialButtons } from '@/components/auth/AuthUI';
+import { AUTH, useCompact, AuthBackground, AuthButton, AuthCard, AuthInput, AuthTitle, OrDivider, SocialButtons } from '@/components/auth/AuthUI';
 import { FormField, SelectField } from '@/components/seller/FormField';
 import { AUTH_DEMO_MODE, COUNTRIES, DEMO_OTP_CODE, SMS_AUTH_AVAILABLE, useAuth, type CountryCode } from '@/store/useAuth';
 import { usePicker, usePickerResult } from '@/store/usePicker';
@@ -29,6 +29,17 @@ export default function AuthScreen() {
   const { width } = useWindowDimensions();
   // Maquette : la photo reste visible à gauche, le formulaire est décalé à droite.
   const wide = width >= 900;
+  const compact = useCompact();
+  // L'écran ne défile pas : seulement quand le clavier est ouvert (pour atteindre les champs).
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const leftSpace = wide ? Math.max(width * 0.42, width - 620) : width < 420 ? Math.round(width * 0.07) : Math.min(Math.round(width * 0.18), 140);
   const requestOtp = useAuth((s) => s.requestOtp);
   const verifyOtp = useAuth((s) => s.verifyOtp);
@@ -239,17 +250,18 @@ export default function AuthScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingTop: insets.top + (wide ? 24 : 40), paddingBottom: insets.bottom + 36, paddingLeft: leftSpace }]}
+        contentContainerStyle={[styles.body, { paddingTop: insets.top + (wide ? 24 : compact ? 34 : 40), paddingBottom: insets.bottom + (compact ? 12 : 36), paddingLeft: leftSpace }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         // L'écran reste fixe : pas d'effet élastique au doigt ; il ne défile que si le contenu dépasse (clavier ouvert).
+        scrollEnabled={Platform.OS === 'web' || keyboard}
         bounces={false}
         alwaysBounceVertical={false}
         overScrollMode="never"
       >
-        <View style={styles.column}>
-          <Animated.View entering={FadeInDown.duration(350)} style={{ alignItems: 'center', gap: 14 }}>
-            <Image source={LOGO} style={styles.logo} contentFit="contain" accessibilityLabel="BoutiQ" />
+        <View style={[styles.column, compact && { gap: 14 }]}>
+          <Animated.View entering={FadeInDown.duration(350)} style={{ alignItems: 'center', gap: compact ? 8 : 14 }}>
+            <Image source={LOGO} style={[styles.logo, compact && { width: 170, height: 52 }]} contentFit="contain" accessibilityLabel="BoutiQ" />
             <AuthTitle title={heading.title} subtitle={heading.subtitle} />
           </Animated.View>
 
@@ -293,7 +305,7 @@ export default function AuthScreen() {
                   </Text>
                 </Animated.View>
               ) : method === 'email' ? (
-                <Animated.View key={`email-${mode}`} entering={FadeInDown.duration(320)} style={{ gap: 16 }}>
+                <Animated.View key={`email-${mode}`} entering={FadeInDown.duration(320)} style={{ gap: compact ? 12 : 16 }}>
                   <AuthInput
                     label="Adresse e-mail"
                     icon={Mail}

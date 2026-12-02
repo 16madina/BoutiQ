@@ -27,6 +27,12 @@ export const AUTH = {
 
 const BG = require('../../../assets/auth/auth-bg.jpg');
 
+/** Téléphone : version plus compacte pour que tout tienne dans l'écran sans défiler. */
+export function useCompact() {
+  const { width } = useWindowDimensions();
+  return width < 600;
+}
+
 /**
  * Photo de fond. Grand écran : plein cadre, la femme à gauche du formulaire.
  * Téléphone : photo moins zoomée, calée en haut à gauche (la femme et les sacs restent visibles),
@@ -63,21 +69,22 @@ export function AuthBackground({ wide }: { wide: boolean }) {
 
 /** Titre de la maquette : grand titre brun, trait doré, sous-titre. */
 export function AuthTitle({ title, subtitle }: { title: string; subtitle: string }) {
-  const narrow = useWindowDimensions().width < 420;
+  const narrow = useCompact();
   return (
-    <View style={{ alignItems: 'center', gap: 10, alignSelf: 'stretch' }}>
-      <Text style={[styles.title, narrow && { fontSize: 29, lineHeight: 35 }]} accessibilityRole="header">
+    <View style={{ alignItems: 'center', gap: narrow ? 6 : 10, alignSelf: 'stretch' }}>
+      <Text style={[styles.title, narrow && { fontSize: 26, lineHeight: 31 }]} accessibilityRole="header">
         {title}
       </Text>
       <LinearGradient colors={['rgba(201,147,63,0)', AUTH.gold, 'rgba(201,147,63,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.underline} />
-      <Text style={[styles.subtitle, narrow && { fontSize: 15 }]}>{subtitle}</Text>
+      <Text style={[styles.subtitle, narrow && { fontSize: 14 }]}>{subtitle}</Text>
     </View>
   );
 }
 
 /** Carte givrée qui contient le formulaire. */
 export function AuthCard({ children }: { children: ReactNode }) {
-  return <View style={styles.card}>{children}</View>;
+  const compact = useCompact();
+  return <View style={[styles.card, compact && { padding: 16, paddingTop: 18, borderRadius: 28, gap: 12 }]}>{children}</View>;
 }
 
 type InputProps = TextInputProps & { label: string; icon: LucideIcon; hint?: string; error?: string | null; secure?: boolean };
@@ -85,13 +92,14 @@ type InputProps = TextInputProps & { label: string; icon: LucideIcon; hint?: str
 /** Champ arrondi avec icône et libellé ; œil pour afficher le mot de passe. */
 export function AuthInput({ label, icon: Icon, hint, error, secure, style, ...rest }: InputProps) {
   const [hidden, setHidden] = useState(true);
+  const compact = useCompact();
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: compact ? 6 : 8 }}>
       <View style={styles.labelRow}>
         <Icon size={20} color={AUTH.brown} strokeWidth={1.8} />
         <Text style={styles.label}>{label}</Text>
       </View>
-      <View style={[styles.field, !!error && { borderColor: AUTH.error }]}>
+      <View style={[styles.field, compact && { height: 46 }, !!error && { borderColor: AUTH.error }]}>
         <TextInput
           {...rest}
           secureTextEntry={secure && hidden}
@@ -112,6 +120,7 @@ export function AuthInput({ label, icon: Icon, hint, error, secure, style, ...re
 
 /** Bouton principal brun dégradé avec flèche. */
 export function AuthButton({ label, onPress, disabled, loading }: { label: string; onPress: () => void; disabled?: boolean; loading?: boolean }) {
+  const compact = useCompact();
   return (
     <Pressable
       onPress={onPress}
@@ -120,7 +129,7 @@ export function AuthButton({ label, onPress, disabled, loading }: { label: strin
       accessibilityState={{ disabled: !!(disabled || loading) }}
       style={({ pressed }) => [styles.btnShadow, (disabled || loading) && { opacity: 0.6 }, pressed && { transform: [{ scale: 0.98 }] }]}
     >
-      <LinearGradient colors={['#B97A35', '#8A4D1E', '#6B3612']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.btn}>
+      <LinearGradient colors={['#B97A35', '#8A4D1E', '#6B3612']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.btn, compact && { height: 50 }]}>
         {loading ? <ActivityIndicator color="#fff" /> : null}
         <Text style={styles.btnText}>{label}</Text>
         {!loading && <ArrowRight size={22} color="#fff" strokeWidth={2} />}
@@ -165,6 +174,7 @@ type Provider = 'google' | 'apple';
 
 /** Boutons « Continuer avec Google » et « Continuer avec Apple » (noir, comme Apple l'exige). */
 export function SocialButtons({ onPress, busy }: { onPress: (p: Provider) => void; busy?: Provider | null }) {
+  const compact = useCompact();
   const Btn = ({ id, label }: { id: Provider; label: string }) => {
     const dark = id === 'apple';
     return (
@@ -174,7 +184,7 @@ export function SocialButtons({ onPress, busy }: { onPress: (p: Provider) => voi
           onPress(id);
         }}
         disabled={!!busy}
-        style={({ pressed }) => [styles.social, dark && styles.socialDark, pressed && { opacity: 0.85 }, !!busy && busy !== id && { opacity: 0.5 }]}
+        style={({ pressed }) => [styles.social, compact && { minHeight: 50, borderRadius: 18 }, dark && styles.socialDark, pressed && { opacity: 0.85 }, !!busy && busy !== id && { opacity: 0.5 }]}
         accessibilityRole="button"
         accessibilityLabel={`Continuer avec ${label}`}
       >
