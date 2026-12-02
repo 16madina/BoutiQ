@@ -41,6 +41,7 @@ import { SheetAction, StoreSheet } from '@/components/storefront/StoreSheet';
 import { useScreenStatusBar } from '@/hooks/useScreenStatusBar';
 import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
 import { useAuth } from '@/store/useAuth';
+import { AuthScreen } from '../auth';
 import { firstName, initialsOf, useProfile } from '@/store/useProfile';
 import { useSeller } from '@/store/useSeller';
 import { useCartCount, useShop } from '@/store/useShop';
@@ -88,9 +89,9 @@ function Stat({ icon: Icon, value, label, gold }: { icon: LucideIcon; value: str
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const bottomSpace = useTabBarSpace();
-  useScreenStatusBar('light');
-
   const session = useAuth((s) => s.session);
+  // En-tête sombre du Profil ; page de connexion claire quand on n'a pas de compte.
+  useScreenStatusBar(session ? 'light' : 'dark');
   const store = useSeller((s) => s.store);
   const details = useSeller((s) => s.details);
   const published = useSeller((s) => s.products.filter((p) => p.status === 'published').length);
@@ -142,6 +143,9 @@ export default function AccountScreen() {
   const template = store ? TEMPLATES[resolveOwnSettings(store, details).template] : null;
   const defaultBanner = template?.defaultHeroPhotoIds?.[0] ? photoUrl(template.defaultHeroPhotoIds[0], 120, 0.62) : undefined;
   const bannerUri = (!bannerFailed && displayUri(store?.banner)) || defaultBanner;
+
+  // Pas encore de compte : l'onglet Profil EST la page « Créer mon compte / Connexion ».
+  if (!session) return <AuthScreen embedded />;
 
   return (
     <View style={styles.screen}>

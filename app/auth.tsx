@@ -75,8 +75,14 @@ const LOGO = require("../assets/brand/logo-horizontal.png");
  * Connexion : par e-mail et mot de passe (toujours), et par SMS quand un fournisseur est configuré.
  * Créer un compte garde tout ce qui a déjà été fait sur l'appareil (boutique, commandes, favoris).
  */
-export default function AuthScreen() {
-  const { next } = useLocalSearchParams<{ next?: string }>();
+/**
+ * embedded : affiché directement dans l'onglet Profil quand on n'a pas encore de compte
+ * (plein écran, sans barre d'onglets). Une fois connecté, le Profil s'affiche à sa place ;
+ * la croix ramène à l'Accueil.
+ */
+export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
+  const params = useLocalSearchParams<{ next?: string }>();
+  const next = embedded ? undefined : params.next;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // Maquette : la photo reste visible à gauche, le formulaire est décalé à droite.
@@ -190,12 +196,16 @@ export default function AuthScreen() {
     }
     await recordConsent();
     haptics.success();
-    router.replace((next as Href) ?? "/account");
+    leave();
   };
 
+  // Connecté : retour à la page demandée. Dans l'onglet Profil, le Profil remplace tout seul cet écran.
+  const leave = () => {
+    if (!embedded) router.replace((next as Href) ?? "/account");
+  };
   const done = () => {
     haptics.success();
-    router.replace((next as Href) ?? "/account");
+    leave();
   };
 
   const submitEmail = async () => {
@@ -260,6 +270,7 @@ export default function AuthScreen() {
     if (method === "sms" && step === "code") setStep("phone");
     else if (method === "email" && emailStep === "confirm")
       setEmailStep("form");
+    else if (embedded) router.navigate("/");
     else router.back();
   };
 
@@ -854,3 +865,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
+
+export default function AuthRoute() {
+  return <AuthScreen />;
+}
