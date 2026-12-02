@@ -9,8 +9,6 @@ android/
 *.log
 .claude/
 .DS_Store
-# Inutiles dans l'app (sauf web/content : textes légaux lus par l'app)
-web/*
-!web/content/
+# Inutiles dans l'app (web/ reste : l'app lit web/content/legal.json)
 supabase/
 relay/
