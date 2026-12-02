@@ -168,6 +168,12 @@ export type Database = {
         Update: { active?: boolean; is_public?: boolean };
         Relationships: [];
       };
+      admin_broadcasts: {
+        Row: { id: string; created_at: string; admin_id: string | null; audience: string; title: string; body: string; recipients: number };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       favorites: {
         Row: { created_at: string; product_key: string; user_id: string };
         Insert: { created_at?: string; product_key: string; user_id?: string };
@@ -501,6 +507,37 @@ export type Database = {
       };
       admin_review_store: { Args: { p_store_id: string; p_decision: Enums['store_status']; p_reason?: string }; Returns: undefined };
       is_admin: { Args: Record<string, never>; Returns: boolean };
+      admin_dashboard: { Args: Record<string, never>; Returns: Json };
+      admin_list_users: {
+        Args: { p_search?: string; p_filter?: string; p_limit?: number; p_offset?: number };
+        Returns: {
+          id: string;
+          email: string | null;
+          full_name: string | null;
+          phone: string | null;
+          city: string | null;
+          created_at: string;
+          last_sign_in_at: string | null;
+          confirmed: boolean;
+          providers: string[];
+          store_name: string | null;
+          store_slug: string | null;
+          store_status: string | null;
+          orders_count: number;
+          warnings_count: number;
+          suspended: boolean;
+          banned: boolean;
+          is_admin: boolean;
+          push_enabled: boolean;
+        }[];
+      };
+      admin_user_action: { Args: { p_user_id: string; p_action: string; p_title?: string; p_body?: string }; Returns: undefined };
+      admin_user_history: {
+        Args: { p_user_id: string };
+        Returns: { created_at: string; action: string; reason: string | null; admin_name: string }[];
+      };
+      admin_audience_count: { Args: { p_audience: string }; Returns: Json };
+      admin_broadcast: { Args: { p_audience: string; p_title: string; p_body: string }; Returns: number };
       admin_list_reports: {
         Args: { p_status?: string };
         Returns: {

@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { BadgeCheck, Bell, Flag, Megaphone, Package, Sparkles, TriangleAlert, Truck, Wallet } from 'lucide-react-native';
+import { BadgeCheck, Bell, Flag, Megaphone, Package, ShieldCheck, Sparkles, TriangleAlert, Truck, Wallet } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
@@ -26,6 +26,9 @@ const ICONS: Record<string, typeof Bell> = {
   report_resolved: BadgeCheck,
   store_suspended: TriangleAlert,
   account_suspended: TriangleAlert,
+  announcement: Megaphone,
+  admin_message: ShieldCheck,
+  admin_warning: TriangleAlert,
 };
 
 /**

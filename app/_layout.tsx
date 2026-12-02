@@ -102,6 +102,9 @@ export default function RootLayout() {
         <Stack.Screen name="payment-return" options={{ animation: 'fade' }} />
         <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
         <Stack.Screen name="moderation-ads" />
+        <Stack.Screen name="admin/index" />
+        <Stack.Screen name="admin/users" />
+        <Stack.Screen name="admin/push" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="legal/[doc]" />
         <Stack.Screen
