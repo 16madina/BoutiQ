@@ -83,7 +83,8 @@ export default function RootLayout() {
         <Stack.Screen name="notifications" />
         <Stack.Screen name="favorites" />
         {/* Module vendeur */}
-        <Stack.Screen name="auth" options={{ presentation: 'modal', gestureEnabled: true }} />
+        {/* Plein écran fixe : ne se glisse pas vers le bas au doigt (on ferme avec la croix). */}
+        <Stack.Screen name="auth" options={{ presentation: 'fullScreenModal', gestureEnabled: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="open-store" />
         <Stack.Screen name="seller" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="product-editor" options={{ animation: 'slide_from_bottom' }} />

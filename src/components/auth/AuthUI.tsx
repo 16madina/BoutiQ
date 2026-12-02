@@ -27,11 +27,30 @@ export const AUTH = {
 
 const BG = require('../../../assets/auth/auth-bg.jpg');
 
-/** Photo plein écran + voile clair à droite et en bas, pour que le texte reste lisible. */
+/**
+ * Photo de fond. Grand écran : plein cadre, la femme à gauche du formulaire.
+ * Téléphone : photo moins zoomée, calée en haut à gauche (la femme et les sacs restent visibles),
+ * puis fondu vers le crème sous la carte.
+ */
 export function AuthBackground({ wide }: { wide: boolean }) {
+  const { width, height } = useWindowDimensions();
+  const RATIO = 1312 / 1199; // hauteur / largeur de la photo
+  const phoneW = Math.max(width * 1.5, (height * 0.78) / RATIO);
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Image source={BG} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={wide ? { left: '0%', top: '12%' } : { left: '18%', top: '0%' }} />
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: '#F3E7DA', overflow: 'hidden' }]} pointerEvents="none">
+      {wide ? (
+        <Image source={BG} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ left: '0%', top: '12%' }} />
+      ) : (
+        <>
+          <Image source={BG} style={{ position: 'absolute', top: 0, left: -width * 0.12, width: phoneW, height: phoneW * RATIO }} contentFit="cover" />
+          <LinearGradient
+            colors={['rgba(243,231,218,0)', 'rgba(243,231,218,1)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={{ position: 'absolute', left: 0, right: 0, top: phoneW * RATIO * 0.72, height: phoneW * RATIO * 0.28 + 2 }}
+          />
+        </>
+      )}
       <LinearGradient
         colors={['rgba(250,243,234,0)', 'rgba(250,243,234,0.35)', 'rgba(250,243,234,0.6)']}
         start={{ x: 0, y: 0.3 }}

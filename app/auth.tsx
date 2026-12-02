@@ -239,9 +239,13 @@ export default function AuthScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingTop: insets.top + (wide ? 24 : 58), paddingBottom: insets.bottom + 36, paddingLeft: leftSpace }]}
+        contentContainerStyle={[styles.body, { paddingTop: insets.top + (wide ? 24 : 40), paddingBottom: insets.bottom + 36, paddingLeft: leftSpace }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        // L'écran reste fixe : pas d'effet élastique au doigt ; il ne défile que si le contenu dépasse (clavier ouvert).
+        bounces={false}
+        alwaysBounceVertical={false}
+        overScrollMode="never"
       >
         <View style={styles.column}>
           <Animated.View entering={FadeInDown.duration(350)} style={{ alignItems: 'center', gap: 14 }}>
@@ -445,7 +449,7 @@ export default function AuthScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F3E7DA' },
   top: { position: 'absolute', zIndex: 2, left: spacing.screen, top: 0 },
-  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(60,40,28,0.35)' },
+  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(43,26,16,0.62)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
   body: { flexGrow: 1, paddingRight: 12, justifyContent: 'center' },
   column: { width: '100%', maxWidth: 540, alignSelf: 'center', gap: 22 },
   logo: { width: 210, height: 68 },
