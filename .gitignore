@@ -18,3 +18,7 @@ credentials.json
 
 # Site web construit par Vercel
 web/app-dist/
+
+# Config Firebase Android (dépôt public) : envoyée aux builds EAS, pas sur GitHub
+google-services.json
+GoogleService-Info.plist
