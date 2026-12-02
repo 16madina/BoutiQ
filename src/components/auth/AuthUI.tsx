@@ -131,40 +131,46 @@ function GoogleLogo({ size = 26 }: { size?: number }) {
   );
 }
 
-function PlayLogo({ size = 26 }: { size?: number }) {
+function AppleLogo({ size = 24, color = '#fff' }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 48 48">
-      <Path fill="#00C3FF" d="M8 4.6 28 24 8 43.4c-.7-.4-1.2-1.2-1.2-2.1V6.7c0-.9.5-1.7 1.2-2.1z" />
-      <Path fill="#00E676" d="M8 4.6c.6-.3 1.4-.3 2.1.1L34.3 17.8 28 24z" />
-      <Path fill="#FF3A44" d="M8 43.4 28 24l6.3 6.2-24.2 13.1c-.7.4-1.5.4-2.1.1z" />
-      <Path fill="#FFD500" d="m34.3 17.8 6.4 3.5c2 1.1 2 4.3 0 5.4l-6.4 3.5L28 24z" />
+    <Svg width={size} height={size} viewBox="0 0 384 512">
+      <Path
+        fill={color}
+        d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"
+      />
     </Svg>
   );
 }
 
-/** Boutons « Continuer avec Google » et « Continuer avec Play Store ». */
-export function SocialButtons({ onGoogle, onPlay }: { onGoogle: () => void; onPlay: () => void }) {
-  const Btn = ({ logo, label, onPress }: { logo: ReactNode; label: string; onPress: () => void }) => (
-    <Pressable
-      onPress={() => {
-        haptics.light();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.social, pressed && { opacity: 0.85 }]}
-      accessibilityRole="button"
-      accessibilityLabel={`Continuer avec ${label}`}
-    >
-      {logo}
-      <View style={{ flexShrink: 1 }}>
-        <Text style={styles.socialSmall}>Continuer avec</Text>
-        <Text style={styles.socialText}>{label}</Text>
-      </View>
-    </Pressable>
-  );
+type Provider = 'google' | 'apple';
+
+/** Boutons « Continuer avec Google » et « Continuer avec Apple » (noir, comme Apple l'exige). */
+export function SocialButtons({ onPress, busy }: { onPress: (p: Provider) => void; busy?: Provider | null }) {
+  const Btn = ({ id, label }: { id: Provider; label: string }) => {
+    const dark = id === 'apple';
+    return (
+      <Pressable
+        onPress={() => {
+          haptics.light();
+          onPress(id);
+        }}
+        disabled={!!busy}
+        style={({ pressed }) => [styles.social, dark && styles.socialDark, pressed && { opacity: 0.85 }, !!busy && busy !== id && { opacity: 0.5 }]}
+        accessibilityRole="button"
+        accessibilityLabel={`Continuer avec ${label}`}
+      >
+        {busy === id ? <ActivityIndicator color={dark ? '#fff' : AUTH.ink} /> : id === 'google' ? <GoogleLogo /> : <AppleLogo />}
+        <View style={{ flexShrink: 1 }}>
+          <Text style={[styles.socialSmall, dark && { color: 'rgba(255,255,255,0.75)' }]}>Continuer avec</Text>
+          <Text style={[styles.socialText, dark && { color: '#fff' }]}>{label}</Text>
+        </View>
+      </Pressable>
+    );
+  };
   return (
     <View style={styles.socialRow}>
-      <Btn logo={<GoogleLogo />} label="Google" onPress={onGoogle} />
-      <Btn logo={<PlayLogo />} label="Play Store" onPress={onPlay} />
+      <Btn id="google" label="Google" />
+      <Btn id="apple" label="Apple" />
     </View>
   );
 }
@@ -228,6 +234,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
+  socialDark: { backgroundColor: '#000', borderColor: '#000' },
   socialSmall: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 15, color: AUTH.muted },
   socialText: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 19, color: AUTH.ink },
 });

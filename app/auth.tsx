@@ -7,6 +7,7 @@ import Animated, { FadeInDown, FadeInRight, useAnimatedStyle, useSharedValue, wi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { checkEmailConfirmed, isEmail, MIN_PASSWORD, recordConsent, resendConfirmation, signInWithEmail, signUpWithEmail } from '@/api/authAccount';
+import { signInWithProvider, type SocialProvider } from '@/api/socialAuth';
 import { AgeTermsCheck } from '@/components/AgeTermsCheck';
 import { AUTH, AuthBackground, AuthButton, AuthCard, AuthInput, AuthTitle, OrDivider, SocialButtons } from '@/components/auth/AuthUI';
 import { FormField, SelectField } from '@/components/seller/FormField';
@@ -183,9 +184,27 @@ export default function AuthScreen() {
     setInfo(null);
     setConsentMissing(false);
   };
-  const soon = (provider: string) => {
+  // Google / Apple : à l'inscription, la case 18 ans doit être cochée avant.
+  const [socialBusy, setSocialBusy] = useState<SocialProvider | null>(null);
+  const [socialError, setSocialError] = useState<string | null>(null);
+  const social = async (provider: SocialProvider) => {
     setError(null);
-    setInfo(`La connexion avec ${provider} arrive bientôt. En attendant, utilisez votre e-mail.`);
+    setInfo(null);
+    setSocialError(null);
+    if (mode === 'signup' && !accepted) {
+      setConsentMissing(true);
+      return;
+    }
+    setSocialBusy(provider);
+    try {
+      const ok = await signInWithProvider(provider, { consent: mode === 'signup' && accepted, next });
+      if (ok) done();
+    } catch (e) {
+      haptics.medium();
+      setSocialError((e as Error).message);
+    } finally {
+      setSocialBusy(null);
+    }
   };
 
   const consent = (
@@ -314,7 +333,8 @@ export default function AuthScreen() {
                     disabled={!email.trim() || !password}
                   />
                   <OrDivider />
-                  <SocialButtons onGoogle={() => soon('Google')} onPlay={() => soon('Play Store')} />
+                  <SocialButtons onPress={social} busy={socialBusy} />
+                  {socialError ? <Text style={styles.errorLeft}>{socialError}</Text> : null}
                   {info ? <Text style={styles.info}>{info}</Text> : null}
                   <Text style={styles.switchText}>
                     {mode === 'signup' ? 'J’ai déjà un compte ? ' : 'Pas encore de compte ? '}
