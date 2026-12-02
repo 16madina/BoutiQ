@@ -5,6 +5,7 @@ import { useBlocks } from '@/api/safety';
 import { pullShopData } from '@/api/shopSync';
 import { removeImages } from '@/lib/media';
 import { currentUser, ensureSession } from '@/lib/session';
+import { LEGAL_UPDATED } from '@/config/legal';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/store/useAuth';
 import { useProfile } from '@/store/useProfile';
@@ -40,6 +41,17 @@ function message(error: { code?: string; message?: string; status?: number }): s
   return 'Action impossible pour le moment. Vérifiez votre connexion et réessayez.';
 }
 
+/** Acceptation enregistrée sur le compte : 18 ans ou plus, conditions et confidentialité (version des textes). */
+function consentData() {
+  return { adult_confirmed: true, terms_accepted_at: new Date().toISOString(), terms_version: LEGAL_UPDATED };
+}
+
+/** Après une connexion par SMS (nouveau compte) : garde la trace de l'acceptation cochée à l'écran. */
+export async function recordConsent() {
+  if (!supabase) return;
+  await supabase.auth.updateUser({ data: consentData() }).catch(() => {});
+}
+
 function remember(user: { id: string; email?: string | null; phone?: string | null }) {
   useAuth.getState().setSession({ userId: user.id, email: user.email ?? undefined, phone: user.phone || undefined, signedInAt: new Date().toISOString() });
 }
@@ -53,7 +65,7 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   const address = clean(email);
   const user = await ensureSession();
   if (user.email && !user.is_anonymous) throw new Error('Vous êtes déjà connecté avec ' + user.email + '.');
-  const { data, error } = await supabase.auth.updateUser({ email: address, password });
+  const { data, error } = await supabase.auth.updateUser({ email: address, password, data: consentData() });
   if (error) throw new Error(message(error));
   if (data.user?.email === address) {
     remember(data.user);

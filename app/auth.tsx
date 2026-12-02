@@ -5,7 +5,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import Animated, { FadeInDown, FadeInRight, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { checkEmailConfirmed, isEmail, MIN_PASSWORD, resendConfirmation, signInWithEmail, signUpWithEmail } from '@/api/authAccount';
+import { checkEmailConfirmed, isEmail, MIN_PASSWORD, recordConsent, resendConfirmation, signInWithEmail, signUpWithEmail } from '@/api/authAccount';
+import { AgeTermsCheck } from '@/components/AgeTermsCheck';
 import { BrandLogo } from '@/components/BrandLogo';
 import { CircleIconButton } from '@/components/CircleIconButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -42,6 +43,9 @@ export default function AuthScreen() {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Inscription : 18 ans ou plus + conditions et confidentialité acceptées (obligatoire).
+  const [accepted, setAccepted] = useState(false);
+  const [consentMissing, setConsentMissing] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
   const shake = useSharedValue(0);
@@ -62,6 +66,10 @@ export default function AuthScreen() {
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
 
   const sendCode = async () => {
+    if (!accepted) {
+      setConsentMissing(true);
+      return;
+    }
     if (!phoneValid) {
       setError(`Numéro à ${country.digits} chiffres attendu`);
       return;
@@ -99,6 +107,7 @@ export default function AuthScreen() {
       setCode('');
       return;
     }
+    await recordConsent();
     haptics.success();
     router.replace((next as Href) ?? '/account');
   };
@@ -112,6 +121,10 @@ export default function AuthScreen() {
     if (loading) return;
     if (!isEmail(email)) return setError('Entrez une adresse e-mail valide.');
     if (password.length < MIN_PASSWORD) return setError(`Le mot de passe doit faire au moins ${MIN_PASSWORD} caractères.`);
+    if (mode === 'signup' && !accepted) {
+      setConsentMissing(true);
+      return;
+    }
     setLoading(true);
     setError(null);
     setInfo(null);
@@ -255,6 +268,17 @@ export default function AuthScreen() {
               onSubmitEditing={submitEmail}
               returnKeyType="go"
             />
+            {mode === 'signup' && (
+              <AgeTermsCheck
+                checked={accepted}
+                onChange={(v) => {
+                  setAccepted(v);
+                  setConsentMissing(false);
+                  setError(null);
+                }}
+                error={consentMissing}
+              />
+            )}
             <PrimaryButton
               label={loading ? 'Un instant…' : mode === 'signup' ? 'Créer mon compte' : 'Me connecter'}
               onPress={submitEmail}
@@ -303,6 +327,15 @@ export default function AuthScreen() {
               error={error}
               onSubmitEditing={sendCode}
               returnKeyType="send"
+            />
+            <AgeTermsCheck
+              checked={accepted}
+              onChange={(v) => {
+                setAccepted(v);
+                setConsentMissing(false);
+                setError(null);
+              }}
+              error={consentMissing}
             />
             <PrimaryButton label={loading ? 'Envoi…' : 'Recevoir le code'} onPress={sendCode} disabled={loading || digits.length === 0} />
             <View style={styles.reassure}>
