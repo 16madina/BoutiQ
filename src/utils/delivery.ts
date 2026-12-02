@@ -178,30 +178,42 @@ export function cheapestZone(zones?: DeliveryZone[]) {
 }
 
 /**
- * Livraison estimée pour une commande d'une boutique (une seule livraison par boutique) :
- * le prix le plus élevé parmi ses produits pour la ville du client, et le délai le plus long.
- * - undefined : aucun produit n'a de zones (livraison à convenir, comme avant) ;
- * - { price: null } : au moins un produit ne livre pas encore à cette ville ;
- * - { price, label, delay } : prix (et délai) estimés.
+ * Pays de livraison d'une adresse : celui de la ville s'il est connu (Dakar → SN),
+ * sinon le pays de la boutique. Le serveur fait le même calcul avec ce pays (place_order).
+ */
+export function deliveryCountry(city: string, storeCountry?: string): string | undefined {
+  const c = norm(city);
+  if (c) {
+    const found = Object.entries(DELIVERY_CITIES).find(([, list]) => list.some((x) => norm(x) === c))?.[0];
+    if (found) return found;
+  }
+  return countryCode(storeCountry);
+}
+
+/**
+ * Livraison d'une commande d'une boutique (une seule livraison par boutique), même règle que le
+ * serveur : pour chaque produit, la ville exacte du pays de livraison, sinon « tout le pays » ;
+ * prix = le plus élevé, délai = le plus long.
+ * - undefined : aucun produit n'a de zones (livraison à convenir) ;
+ * - { price: null } : au moins un produit ne livre pas à cette adresse (à convenir) ;
+ * - { price, label, delay } : livraison ajoutée au total.
  */
 export function estimateDelivery(
   zonesPerProduct: (DeliveryZone[] | undefined)[],
   city: string,
   storeCountry?: string,
 ): { price: number | null; label?: string; delay?: DeliveryDelay } | undefined {
-  const withZones = zonesPerProduct.filter(
-    (z): z is DeliveryZone[] => !!z?.length,
-  );
+  const withZones = zonesPerProduct.filter((z): z is DeliveryZone[] => !!z?.length);
   if (!withZones.length || !city.trim()) return undefined;
+  const country = deliveryCountry(city, storeCountry);
+  if (!country) return { price: null };
   let best: DeliveryZone | undefined;
   let delay: DeliveryDelay | undefined;
   for (const zones of withZones) {
-    const z = zoneFor(zones, city) ?? zoneFor(zones, city, storeCountry);
+    const z = zoneFor(zones, city, country);
     if (!z) return { price: null };
     if (!best || z.price > best.price) best = z;
     if (z.delay && (!delay || (delayOf(z.delay)?.max ?? 0) > (delayOf(delay)?.max ?? 0))) delay = z.delay;
   }
-  return best
-    ? { price: best.price, label: best.city ?? countryOf(best.country)?.name, delay }
-    : undefined;
+  return best ? { price: best.price, label: best.city ?? countryOf(best.country)?.name, delay } : undefined;
 }

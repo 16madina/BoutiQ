@@ -250,6 +250,8 @@ export type Database = {
           delivery_name: string | null;
           delivery_phone: string | null;
           discount: number;
+          delivery_fee: number | null;
+          delivery_delay: string | null;
           id: string;
           paid_at: string | null;
           paid_env: string | null;

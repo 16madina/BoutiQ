@@ -3,6 +3,7 @@
  * Les règles de sécurité (RLS + fonction place_order) sont dans
  * supabase/migrations/20261107090000_buyer_orders.sql.
  */
+import { deliveryCountry } from '@/utils/delivery';
 import { getStore, peekProduct } from '@/api/catalog';
 import { remoteStores } from '@/api/remoteCatalog';
 import { toSyncError } from '@/api/sellerSync';
@@ -130,6 +131,9 @@ export interface Order {
   /** Réduction obtenue avec un code promo (0 sinon). */
   discount: number;
   promoCode?: string;
+  /** Livraison incluse dans le total (absente : à convenir avec le vendeur). */
+  deliveryFee?: number;
+  deliveryDelay?: string;
   commission: number;
   paymentMethod: PaymentMethod;
   /** Paiement en ligne : « awaiting » (en attente), « paid », « refund_due »… ; « none » pour un paiement à la livraison. */
@@ -163,6 +167,8 @@ function toOrder(r: OrderRow, userId: string, storeOwnerOf: Set<string>): Order 
     total: r.total,
     discount: r.discount ?? 0,
     promoCode: r.promo_code ?? undefined,
+    deliveryFee: r.delivery_fee ?? undefined,
+    deliveryDelay: r.delivery_delay ?? undefined,
     commission: r.commission,
     paymentMethod: r.payment_method,
     paymentStatus: r.payment_status ?? 'none',
@@ -300,7 +306,8 @@ export async function placeOrders(
     const { data, error } = await supabase.rpc('place_order', {
       p_store_id: g.remoteId,
       p_items: g.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity, size: l.size ?? null, variant: l.variant ?? null, color: l.color ?? null })),
-      p_delivery: delivery as unknown as Database['public']['Functions']['place_order']['Args']['p_delivery'],
+      // Pays de livraison (déduit de la ville, sinon celui de la boutique) : le serveur y cherche la zone et son prix.
+      p_delivery: { ...delivery, country: deliveryCountry(delivery.city, g.country) } as unknown as Database['public']['Functions']['place_order']['Args']['p_delivery'],
       p_payment: payment,
       p_provider: provider,
       p_note: note || undefined,

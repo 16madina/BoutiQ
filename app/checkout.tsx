@@ -179,6 +179,8 @@ export default function CheckoutScreen() {
   const shipUnknown = shipList.some((d) => d.price == null);
   const shipTotal = shipList.reduce((n, d) => n + (d.price ?? 0), 0);
   const shipCount = shipList.filter((d) => d.price != null).length;
+  // Total payé : articles + livraisons connues (le serveur fait le même calcul).
+  const grand = total + shipTotal;
   const [note, setNote] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>("cash_on_delivery");
   const [provider, setProvider] = useState<MobileMoney | undefined>();
@@ -455,7 +457,7 @@ export default function CheckoutScreen() {
           <Text style={styles.doneText}>
             {paying.redirect
               ? `Terminez le paiement dans ${label}, puis revenez ici. La page se met à jour toute seule.`
-              : `Validez le paiement de ${formatFCFA(total)} sur votre téléphone (${label}). La page se met à jour toute seule.`}
+              : `Validez le paiement de ${formatFCFA(grand)} sur votre téléphone (${label}). La page se met à jour toute seule.`}
           </Text>
         </Animated.View>
         <View style={{ alignSelf: "stretch", gap: 10 }}>
@@ -792,30 +794,32 @@ export default function CheckoutScreen() {
               <Text style={styles.savingValue}>− {formatFCFA(savings)}</Text>
             </View>
           )}
-          <View style={[styles.sumRow, styles.sumTotal]}>
-            <Text style={typography.h3}>Total</Text>
-            <Text style={[typography.price, { fontSize: 20 }]}>
-              {formatFCFA(total)}
-            </Text>
-          </View>
-          {shipKnown ? (
-            <View style={{ gap: 6 }}>
+          {shipList.length ? (
+            <>
+              <View style={[styles.sumRow, { justifyContent: "space-between", marginTop: 4 }]}>
+                <Text style={typography.caption}>Articles</Text>
+                <Text style={[typography.caption, { fontFamily: fonts.semibold, color: colors.text }]}>{formatFCFA(total)}</Text>
+              </View>
               <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
-                <Text style={typography.caption}>Livraison estimée{shipCount > 1 ? ` (${shipCount} livraisons)` : ""}</Text>
+                <Text style={typography.caption}>Livraison{shipCount > 1 ? ` (${shipCount} boutiques)` : ""}</Text>
                 <Text style={[typography.caption, { fontFamily: fonts.semibold, color: colors.text }]}>
-                  {shipTotal === 0 ? "Gratuite" : formatFCFA(shipTotal)}
-                  {shipUnknown ? " + à convenir" : ""}
+                  {!shipKnown ? "À convenir" : shipTotal === 0 ? "Gratuite" : formatFCFA(shipTotal)}
+                  {shipKnown && shipUnknown ? " + à convenir" : ""}
                 </Text>
               </View>
-              <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
-                <Text style={[typography.caption, { fontFamily: fonts.semibold, color: colors.text }]}>Total avec livraison</Text>
-                <Text style={[typography.caption, { fontFamily: fonts.bold, color: colors.text, fontSize: 14 }]}>{formatFCFA(total + shipTotal)}</Text>
-              </View>
-              <Text style={typography.caption}>Chaque boutique livre elle-même : la livraison se règle au livreur, à la réception.</Text>
-            </View>
-          ) : (
-            <Text style={typography.caption}>Frais de livraison éventuels à convenir avec le vendeur.</Text>
-          )}
+            </>
+          ) : null}
+          <View style={[styles.sumRow, styles.sumTotal]}>
+            <Text style={typography.h3}>Total</Text>
+            <Text style={[typography.price, { fontSize: 20 }]}>{formatFCFA(grand)}</Text>
+          </View>
+          <Text style={typography.caption}>
+            {!shipList.length
+              ? "Frais de livraison éventuels à convenir avec le vendeur."
+              : shipUnknown
+                ? "Livraison incluse quand le vendeur livre à votre ville ; sinon, il vous contactera pour la convenir."
+                : "Livraison incluse. Chaque boutique livre elle-même."}
+          </Text>
         </Section>
       </ScrollView>
 
@@ -838,8 +842,8 @@ export default function CheckoutScreen() {
             busy
               ? "Envoi de la commande…"
               : payment === "online"
-                ? `Payer ${formatFCFA(total)}`
-                : `Confirmer la commande · ${formatFCFA(total)}`
+                ? `Payer ${formatFCFA(grand)}`
+                : `Confirmer la commande · ${formatFCFA(grand)}`
           }
           onPress={confirm}
           disabled={busy}

@@ -13,6 +13,7 @@ import { SheetAction, StoreSheet } from '@/components/storefront/StoreSheet';
 import { colors, fonts, radii, shadows, spacing, typography } from '@/theme';
 import { formatFCFA } from '@/utils/format';
 import { haptics } from '@/utils/haptics';
+import { delayOf } from '@/utils/delivery';
 
 const STEPS: { status: OrderStatus; label: string; at: keyof Order }[] = [
   { status: 'pending', label: 'Commande passée', at: 'createdAt' },
@@ -155,13 +156,18 @@ export default function OrderScreen() {
             </View>
           ))}
           {order.discount > 0 && <Line label={`Code promo${order.promoCode ? ` ${order.promoCode}` : ''}`} value={`− ${formatFCFA(order.discount)}`} />}
+          <Line
+            label={`Livraison${order.delivery.city ? ` · ${order.delivery.city}` : ''}`}
+            value={order.deliveryFee == null ? 'À convenir' : order.deliveryFee === 0 ? 'Gratuite' : formatFCFA(order.deliveryFee)}
+          />
+          {order.deliveryFee != null && delayOf(order.deliveryDelay) ? <Text style={[typography.caption, { color: colors.success }]}>Délai annoncé : {delayOf(order.deliveryDelay)!.label}</Text> : null}
           <View style={styles.sumRow}>
             <Text style={typography.h3}>Total</Text>
             <Text style={[typography.price, { fontSize: 19 }]}>{formatFCFA(order.total)}</Text>
           </View>
           {seller && (
             <>
-              <Line label="Commission BoutiQ (5 %)" value={`− ${formatFCFA(order.commission)}`} />
+              <Line label="Commission BoutiQ (5 %, sur les articles)" value={`− ${formatFCFA(order.commission)}`} />
               <Line label="Vous recevez" value={formatFCFA(order.total - order.commission)} strong />
             </>
           )}
