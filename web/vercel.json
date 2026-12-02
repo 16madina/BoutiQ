@@ -1,26 +1,96 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
+  "framework": null,
+  "installCommand": "cd .. && npm ci --no-audit --no-fund",
+  "buildCommand": "cd .. && npx expo export --platform web --output-dir web/app-dist && mv web/app-dist/index.html web/app-dist/app.html && mkdir -p web/app-dist/site && cp web/assets/* web/favicon.png web/app-dist/site/",
+  "outputDirectory": "app-dist",
+  "functions": {
+    "api/page.js": {
+      "includeFiles": "content/**"
+    }
+  },
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.boutiq.pro"
+        }
+      ],
+      "destination": "https://boutiq.pro/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|favicon\\.png).*)",
+      "source": "/((?!api/|site/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?<sub>[a-z0-9-]+)\\.boutiq\\.pro"
+        }
+      ],
       "destination": "/api/page?path=$1"
+    },
+    {
+      "source": "/:doc(confidentialite|privacy|privacy-policy|conditions|terms|cgu|suppression-compte|delete-account|account-deletion|aide|support|contact)",
+      "destination": "/api/page?path=:doc"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|Pinterest|Snapchat|Googlebot|bingbot|Applebot).*"
+        }
+      ],
+      "destination": "/api/page?path="
+    },
+    {
+      "source": "/store/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|Pinterest|Snapchat|Googlebot|bingbot|Applebot).*"
+        }
+      ],
+      "destination": "/api/page?path=store/:slug"
+    },
+    {
+      "source": "/((?!api/|site/|_expo/|assets/).*)",
+      "destination": "/app.html"
     }
   ],
   "headers": [
     {
-      "source": "/assets/(.*)",
+      "source": "/_expo/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/site/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=604800"
         }
       ]
+    },
+    {
+      "source": "/app.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
     }
-  ],
-  "functions": {
-    "api/page.js": {
-      "includeFiles": "content/**"
-    }
-  }
+  ]
 }

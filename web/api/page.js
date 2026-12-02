@@ -1,6 +1,10 @@
-// Site boutiq.pro : chaque boutique a sa page à <adresse>.boutiq.pro (ex. chezaicha.boutiq.pro).
-// boutiq.pro/<adresse> marche aussi. La page est rendue ici (pas de JavaScript nécessaire),
-// pour que WhatsApp, Facebook, etc. affichent l'aperçu : nom, description et photo de la boutique.
+// Site boutiq.pro = l'application BoutiQ en version web (export Expo, servi par Vercel).
+// Cette fonction ne sert que ce que l'app web ne sait pas faire seule :
+//  - les liens de boutique <adresse>.boutiq.pro : les visiteurs sont envoyés vers
+//    boutiq.pro/store/<adresse> (un seul site, donc un seul panier et une seule connexion) ;
+//  - les aperçus WhatsApp, Facebook, etc. : leurs robots reçoivent une page avec nom, description
+//    et photo de la boutique (balises Open Graph), qu'une app web ne peut pas leur donner ;
+//  - les pages légales (boutiq.pro/confidentialite, /conditions, /suppression-compte, /aide).
 // Données : fonction Supabase « store-public » (lecture seule, aucune clé ici).
 
 import { readFileSync } from 'node:fs';
@@ -19,16 +23,19 @@ const currencyFor = (country) =>
   String(country ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().startsWith('guinee') ? 'GNF' : 'FCFA';
 const price = (n, cur) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${cur}`;
 
-/** Adresse de boutique demandée : sous-domaine (chezaicha.boutiq.pro) ou chemin (boutiq.pro/chezaicha). */
+/** Adresse de boutique demandée : sous-domaine (chezaicha.boutiq.pro) ou boutiq.pro/store/chezaicha. */
 function requestedSlug(host, path) {
   const h = host.split(':')[0].toLowerCase();
   if (h.endsWith(`.${ROOT}`)) {
     const sub = h.slice(0, -ROOT.length - 1);
     if (sub && !sub.includes('.') && !RESERVED.has(sub)) return sub;
   }
-  const first = (path || '').split('/').filter(Boolean)[0];
-  return first ? decodeURIComponent(first).toLowerCase() : null;
+  const [first, second] = (path || '').split('/').filter(Boolean);
+  return first === 'store' && second ? decodeURIComponent(second).toLowerCase() : null;
 }
+
+/** Robots qui fabriquent les aperçus de liens (WhatsApp, Facebook, X, Telegram…) et moteurs de recherche. */
+const BOT = /whatsapp|facebookexternalhit|facebot|meta-externalagent|twitterbot|telegrambot|slackbot|linkedinbot|discordbot|skypeuripreview|pinterest|snapchat|googlebot|bingbot|applebot|yandex|duckduckbot|embedly|vkshare|redditbot/i;
 
 const BASE_CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
@@ -60,8 +67,8 @@ function layout({ title, description, image, url, body, accent = '#B87A3D', stat
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#FAF6F0">
-<link rel="icon" href="https://${ROOT}/favicon.png">
-<link rel="apple-touch-icon" href="https://${ROOT}/assets/icon-512.png">
+<link rel="icon" href="https://${ROOT}/site/favicon.png">
+<link rel="apple-touch-icon" href="https://${ROOT}/site/icon-512.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BoutiQ">
 <meta property="og:title" content="${esc(title)}">
@@ -85,7 +92,7 @@ ${body}
 
 const topBar = (right = '') => `
 <header class="top"><div class="wrap">
-  <a href="https://${ROOT}" aria-label="BoutiQ"><img src="https://${ROOT}/assets/logo.png" alt="BoutiQ" width="94" height="30"></a>
+  <a href="https://${ROOT}" aria-label="BoutiQ"><img src="https://${ROOT}/site/logo.png" alt="BoutiQ" width="94" height="30"></a>
   ${right}
 </div></header>`;
 
@@ -101,7 +108,7 @@ function storePage(store, products, url) {
   const wa = phone.length >= 8
     ? `https://wa.me/${phone}?text=${encodeURIComponent(`Bonjour ${store.name}, je viens de votre boutique BoutiQ : ${url}`)}`
     : null;
-  const image = store.banner || store.logo || products[0]?.image || `https://${ROOT}/assets/icon-512.png`;
+  const image = store.banner || store.logo || products[0]?.image || `https://${ROOT}/site/icon-512.png`;
   const initials = store.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
   const grid = products.length
@@ -120,7 +127,7 @@ function storePage(store, products, url) {
     : `<div class="empty">Les produits arrivent bientôt.</div>`;
 
   const body = `
-${topBar(`<a class="pill" href="${deep}" data-app>Ouvrir dans l'app</a>`)}
+${topBar(`<a class="pill" href="https://${ROOT}/store/${encodeURIComponent(store.slug)}">Voir la boutique</a>`)}
 <main class="wrap">
   <section class="hero">
     <div class="cover">${store.banner ? `<img src="${esc(store.banner)}" alt="">` : ''}</div>
@@ -232,7 +239,7 @@ ${footer.replace(' · Créez la vôtre gratuitement', '')}
   return layout({
     title: `${doc.title} · BoutiQ`,
     description: doc.description,
-    image: `https://${ROOT}/assets/icon-512.png`,
+    image: `https://${ROOT}/site/icon-512.png`,
     url: `https://${ROOT}/${id}`,
     body,
   });
@@ -242,7 +249,7 @@ function homePage() {
   const body = `
 ${topBar()}
 <main class="wrap home">
-  <img class="mark" src="https://${ROOT}/assets/icon-512.png" alt="" width="96" height="96">
+  <img class="mark" src="https://${ROOT}/site/icon-512.png" alt="" width="96" height="96">
   <h1 class="serif">Votre boutique en ligne,<br>en quelques minutes.</h1>
   <p>Créez votre boutique sur l'app BoutiQ, ajoutez vos produits, et partagez votre propre adresse :</p>
   <div class="addr"><b>votreboutique</b>.boutiq.pro</div>
@@ -261,7 +268,7 @@ ${footer.replace(' · Créez la vôtre gratuitement', '')}
   return layout({
     title: 'BoutiQ · Votre boutique en ligne',
     description: "Créez votre boutique en ligne en quelques minutes et partagez votre propre adresse.",
-    image: `https://${ROOT}/assets/icon-512.png`,
+    image: `https://${ROOT}/site/icon-512.png`,
     url: `https://${ROOT}`,
     body,
   });
@@ -279,7 +286,7 @@ ${footer}`;
   return layout({
     title: 'Boutique introuvable · BoutiQ',
     description: 'Cette boutique est introuvable.',
-    image: `https://${ROOT}/assets/icon-512.png`,
+    image: `https://${ROOT}/site/icon-512.png`,
     url: `https://${ROOT}`,
     body,
     status: 404,
@@ -289,26 +296,32 @@ ${footer}`;
 export default async function handler(req, res) {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || ROOT);
   const path = typeof req.query?.path === 'string' ? req.query.path : '';
+  const h = host.split(':')[0].toLowerCase();
+  const isBot = BOT.test(String(req.headers['user-agent'] || ''));
+  const onSub = h.endsWith(`.${ROOT}`);
   const slug = requestedSlug(host, path);
 
   // www.boutiq.pro → boutiq.pro
-  if (host.toLowerCase().startsWith('www.')) {
+  if (h.startsWith('www.')) {
     res.writeHead(308, { Location: `https://${ROOT}/${path}` });
     return res.end();
   }
 
-  const h = host.split(':')[0].toLowerCase();
-  const onMain = h === ROOT || !h.endsWith(`.${ROOT}`);
-  const legalId = onMain ? LEGAL_PATHS[String(path).split('/').filter(Boolean)[0] ?? ''] : undefined;
+  // Lien de boutique ouvert par une personne : direction la boutique dans l'app web.
+  if (onSub && !isBot) {
+    res.writeHead(302, { Location: slug ? `https://${ROOT}/store/${encodeURIComponent(slug)}` : `https://${ROOT}/`, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+
+  const legalId = onSub ? undefined : LEGAL_PATHS[String(path).split('/').filter(Boolean)[0] ?? ''];
 
   let page;
-  let cache = 'public, s-maxage=60, stale-while-revalidate=600';
+  let cache = 'no-store';
   if (legalId) {
     page = legalPage(legalId);
     cache = 'public, s-maxage=300, stale-while-revalidate=86400';
   } else if (!slug) {
     page = homePage();
-    cache = 'public, s-maxage=3600, stale-while-revalidate=86400';
   } else {
     try {
       const r = await fetch(`${DATA}?slug=${encodeURIComponent(slug)}`);
@@ -320,11 +333,10 @@ export default async function handler(req, res) {
         page = storePage(store, products ?? [], `https://${store.slug}.${ROOT}`);
       }
     } catch {
-      cache = 'no-store';
       page = layout({
         title: 'BoutiQ',
         description: 'Boutique momentanément indisponible.',
-        image: `https://${ROOT}/assets/icon-512.png`,
+        image: `https://${ROOT}/site/icon-512.png`,
         url: `https://${ROOT}`,
         body: `${topBar()}<main class="wrap" style="text-align:center;padding-top:72px"><h1 class="serif">Un instant…</h1><p style="margin-top:12px;color:var(--muted)">La boutique est momentanément indisponible. Réessayez dans quelques secondes.</p></main>`,
         status: 503,

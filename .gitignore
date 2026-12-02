@@ -10,3 +10,11 @@ android/
 # Réglages locaux (chemins propres à cette machine)
 .claude/
 .DS_Store
+
+# Clés de signature Android : jamais sur GitHub
+*.jks
+*.keystore
+credentials.json
+
+# Site web construit par Vercel
+web/app-dist/
