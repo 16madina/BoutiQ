@@ -31,6 +31,7 @@ import {
   MOBILE_MONEY,
   placeOrders,
   pullProfile,
+  lastDelivery,
   saveProfile,
   setOrderStatus,
   type MobileMoney,
@@ -58,7 +59,8 @@ import { useSeller } from "@/store/useSeller";
 import { useShop } from "@/store/useShop";
 import { peekProduct } from "@/api/catalog";
 import { colors, fonts, radii, shadows, spacing, typography } from "@/theme";
-import { cheapestZone, citySuggestions, estimateDelivery, etaText } from "@/utils/delivery";
+import { cheapestZone, citySuggestions, countryCode, estimateDelivery, etaText } from "@/utils/delivery";
+import { deviceCountry, dialFor, phoneDigits } from "@/utils/prefill";
 import { formatFCFA } from "@/utils/format";
 import { haptics } from "@/utils/haptics";
 
@@ -142,34 +144,39 @@ export default function CheckoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartKey]);
 
-  // Livraison préremplie avec le profil du client (dernière commande, compte) ; il peut tout modifier.
+  // Livraison préremplie avec tout ce qu'on sait déjà (le client peut tout modifier) :
+  // profil, compte, sa boutique s'il vend, sa dernière commande ; sinon l'indicatif de son pays.
   const accountPhone = useAuth((s) => s.session?.phone) ?? "";
+  const sellerStore = useSeller((s) => s.store);
+  const sellerDetails = useSeller((s) => s.details);
+  const knownPhone = profile.phone || accountPhone || sellerDetails?.phone || sellerDetails?.whatsapp || "";
+  const knownCity = profile.city || sellerStore?.city || "";
+  const dial = dialFor(countryCode(sellerStore?.country) ?? deviceCountry());
   const [name, setName] = useState(profile.fullName);
-  const [phone, setPhone] = useState(profile.phone || accountPhone);
-  const [city, setCity] = useState(profile.city);
+  const [phone, setPhone] = useState(knownPhone || (dial ? `${dial} ` : ""));
+  const [city, setCity] = useState(knownCity);
   const [address, setAddress] = useState(profile.address);
-  const prefilled = !!(
-    profile.fullName ||
-    profile.phone ||
-    profile.city ||
-    profile.address
-  );
-  // Profil relu en ligne (autre téléphone, première ouverture) : complète seulement les champs encore vides.
+  const prefilled = !!(name || knownPhone || knownCity || profile.address);
+  // Profil relu en ligne (autre téléphone, première ouverture) et dernière commande :
+  // complètent seulement les champs encore vides.
   useEffect(() => {
     pullProfile().catch(() => {});
+    lastDelivery()
+      .then((d) => {
+        if (!d) return;
+        setName((v) => v || d.name);
+        setPhone((v) => (phoneDigits(v) > 4 ? v : d.phone || v));
+        setCity((v) => v || d.city);
+        setAddress((v) => v || d.address || "");
+      })
+      .catch(() => {});
   }, []);
   useEffect(() => {
     setName((v) => v || profile.fullName);
-    setPhone((v) => v || profile.phone || accountPhone);
-    setCity((v) => v || profile.city);
+    setPhone((v) => (phoneDigits(v) > 4 ? v : knownPhone || v));
+    setCity((v) => v || knownCity);
     setAddress((v) => v || profile.address);
-  }, [
-    profile.fullName,
-    profile.phone,
-    profile.city,
-    profile.address,
-    accountPhone,
-  ]);
+  }, [profile.fullName, knownPhone, knownCity, profile.address]);
   // Villes proposées : celles des zones de livraison des articles du panier (sinon les grandes
   // villes de leurs pays), pour remplir la ville d'un toucher et voir tout de suite les frais.
   const cartZones = groups.flatMap((g) => g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? []));

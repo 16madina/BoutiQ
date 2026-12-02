@@ -84,6 +84,22 @@ export async function saveAvatar(img: LocalImage) {
   }
 }
 
+/** Adresse de la dernière commande du client (pour préremplir la suivante). */
+export async function lastDelivery(): Promise<{ name: string; phone: string; city: string; address?: string } | null> {
+  if (!supabase) return null;
+  const user = await currentUser();
+  if (!user) return null;
+  const { data } = await supabase
+    .from('orders')
+    .select('delivery_name, delivery_phone, delivery_city, delivery_address')
+    .eq('buyer_id', user.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  return { name: data.delivery_name ?? '', phone: data.delivery_phone ?? '', city: data.delivery_city ?? '', address: data.delivery_address ?? undefined };
+}
+
 export async function saveProfile(patch: Partial<Profile>) {
   useProfile.getState().update(patch);
   if (!supabase) return;
