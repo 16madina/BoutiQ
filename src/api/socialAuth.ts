@@ -34,8 +34,9 @@ export function callbackUrl() {
 
 // Mémorisé pendant l'aller-retour (le site quitte la page) : accord 18 ans coché, page où revenir.
 const PENDING = 'boutiq.social.pending';
-type Pending = { provider: SocialProvider; consent: boolean; next?: string };
-function savePending(p: Pending) {
+// nonce : valeur d'origine du nonce envoyé à Google (connexion Google du site, sans passer par Supabase).
+type Pending = { provider: SocialProvider; consent: boolean; next?: string; nonce?: string };
+export function savePending(p: Pending) {
   try {
     if (Platform.OS === 'web') window.sessionStorage.setItem(PENDING, JSON.stringify(p));
   } catch {}

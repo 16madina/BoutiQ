@@ -173,26 +173,8 @@ function AppleLogo({ size = 24, color = '#fff' }: { size?: number; color?: strin
 type Provider = 'google' | 'apple';
 
 /** Boutons « Continuer avec Google » et « Continuer avec Apple » (noir, comme Apple l'exige). */
-export function SocialButtons({ onPress, busy, googleSlot }: { onPress: (p: Provider) => void; busy?: Provider | null; googleSlot?: ReactNode }) {
+export function SocialButtons({ onPress, busy }: { onPress: (p: Provider) => void; busy?: Provider | null }) {
   const compact = useCompact();
-  // Site : bouton officiel Google (fourni par la page) au-dessus d'un bouton Apple de même forme.
-  if (googleSlot) {
-    return (
-      <View style={{ gap: 10 }}>
-        {googleSlot}
-        <Pressable
-          onPress={() => onPress('apple')}
-          disabled={!!busy}
-          style={({ pressed }) => [styles.appleWide, pressed && { opacity: 0.85 }, !!busy && busy !== 'apple' && { opacity: 0.5 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Continuer avec Apple"
-        >
-          {busy === 'apple' ? <ActivityIndicator color="#fff" /> : <AppleLogo size={18} />}
-          <Text style={styles.appleWideText}>Continuer avec Apple</Text>
-        </Pressable>
-      </View>
-    );
-  }
   const Btn = ({ id, label }: { id: Provider; label: string }) => {
     const dark = id === 'apple';
     return (
@@ -282,8 +264,6 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   socialDark: { backgroundColor: '#000', borderColor: '#000' },
-  appleWide: { height: 44, borderRadius: 999, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, maxWidth: 400, width: '100%', alignSelf: 'center' },
-  appleWideText: { fontFamily: fonts.semibold, fontSize: 15, color: '#fff' },
   socialSmall: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 15, color: AUTH.muted },
   socialText: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 19, color: AUTH.ink },
 });

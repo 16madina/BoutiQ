@@ -3,6 +3,7 @@ import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 
+import { finishWithIdToken } from '@/api/nativeAuth';
 import { alreadyExists, finishFromUrl, signInWithProvider, takePending } from '@/api/socialAuth';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { colors, fonts, spacing } from '@/theme';
@@ -21,6 +22,17 @@ export default function AuthCallback() {
       const url = Platform.OS === 'web' ? window.location.href : ((await Linking.getInitialURL()) ?? '');
       const pending = takePending();
       try {
+        // Google sur le site : le jeton arrive directement de Google (après « # »).
+        const hash = new URLSearchParams(url.split('#')[1] ?? '');
+        const idToken = hash.get('id_token');
+        if (idToken && pending?.nonce) {
+          await finishWithIdToken('google', idToken, pending.nonce, pending.consent);
+          if (!done) router.replace(((pending.next as Href) ?? '/account') as Href);
+          return;
+        }
+        if (hash.get('error') && pending?.nonce) {
+          throw new Error(hash.get('error') === 'access_denied' ? 'Connexion Google annulée.' : 'La connexion Google n’a pas abouti. Réessayez.');
+        }
         // Compte Google/Apple déjà existant : connexion simple (le site repart chez Google/Apple).
         if (pending && alreadyExists(url)) {
           await signInWithProvider(pending.provider, { consent: pending.consent, next: pending.next, forceSignIn: true });

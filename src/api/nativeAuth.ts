@@ -14,6 +14,7 @@ import { Platform } from "react-native";
 
 import {
   afterSignIn,
+  savePending,
   signInWithProvider,
   type SocialProvider,
 } from "@/api/socialAuth";
@@ -143,10 +144,30 @@ async function googleNative(consent: boolean) {
  * Bouton « Continuer avec Google / Apple » sur téléphone. Renvoie vrai si la personne est connectée.
  * (Sur le site, Google passe par le bouton officiel ; Apple et Expo Go par le navigateur.)
  */
+/**
+ * Google sur le site : page Google « Choisir un compte » (toujours proposée), au nom de boutiq.pro,
+ * puis retour sur boutiq.pro/auth-callback avec le jeton, vérifié par Supabase.
+ */
+async function googleWeb(opts: { consent: boolean; next?: string }) {
+  const { raw, hashed } = await makeNonce();
+  savePending({ provider: "google", consent: opts.consent, next: opts.next, nonce: raw });
+  const q = new URLSearchParams({
+    client_id: GOOGLE_WEB_CLIENT_ID,
+    redirect_uri: `${window.location.origin}/auth-callback`,
+    response_type: "id_token",
+    scope: "openid email profile",
+    nonce: hashed,
+    prompt: "select_account",
+  });
+  window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q.toString()}`);
+  return false;
+}
+
 export async function continueWith(
   provider: SocialProvider,
   opts: { consent: boolean; next?: string },
 ) {
+  if (Platform.OS === "web" && provider === "google") return googleWeb(opts);
   if (!hasNativeSignIn(provider)) return signInWithProvider(provider, opts);
   return provider === "apple"
     ? appleNative(opts.consent)

@@ -40,9 +40,8 @@ import {
   signInWithEmail,
   signUpWithEmail,
 } from "@/api/authAccount";
-import { continueWith, finishWithIdToken } from "@/api/nativeAuth";
+import { continueWith } from "@/api/nativeAuth";
 import { type SocialProvider } from "@/api/socialAuth";
-import { GoogleWebButton } from "@/components/auth/GoogleWebButton";
 import { AgeTermsCheck } from "@/components/AgeTermsCheck";
 import {
   AUTH,
@@ -306,25 +305,6 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
     }
   };
 
-  // Site : jeton reçu du bouton officiel Google.
-  const googleWeb = async (token: string, nonce: string) => {
-    setError(null);
-    setSocialError(null);
-    setSocialBusy("google");
-    try {
-      await finishWithIdToken(
-        "google",
-        token,
-        nonce,
-        mode === "signup" && accepted,
-      );
-      done();
-    } catch (e) {
-      setSocialError((e as Error).message);
-    } finally {
-      setSocialBusy(null);
-    }
-  };
 
   const consent = (
     <AgeTermsCheck
@@ -537,20 +517,7 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
                     disabled={!email.trim() || !password}
                   />
                   <OrDivider />
-                  <SocialButtons
-                    onPress={social}
-                    busy={socialBusy}
-                    googleSlot={
-                      Platform.OS === "web" ? (
-                        <GoogleWebButton
-                          onCredential={googleWeb}
-                          busy={socialBusy === "google"}
-                          blocked={mode === "signup" && !accepted}
-                          onBlockedPress={() => setConsentMissing(true)}
-                        />
-                      ) : undefined
-                    }
-                  />
+                  <SocialButtons onPress={social} busy={socialBusy} />
                   {socialError ? (
                     <Text style={styles.errorLeft}>{socialError}</Text>
                   ) : null}
