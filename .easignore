@@ -1,0 +1,15 @@
+# Fichiers envoyés au build EAS : comme .gitignore, SAUF .env.local (URL et clé publique
+# Supabase, nécessaires pour que l'app se connecte à la vraie base).
+node_modules/
+.expo/
+dist/
+web-build/
+ios/
+android/
+*.log
+.claude/
+.DS_Store
+# Inutiles dans l'app
+web/
+supabase/
+relay/

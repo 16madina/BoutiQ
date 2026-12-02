@@ -21,7 +21,10 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#000000"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -44,7 +47,8 @@
         "expo-image-picker",
         {
           "photosPermission": "BoutiQ utilise vos photos pour votre profil, votre boutique, vos produits et la recherche par image.",
-          "cameraPermission": "BoutiQ utilise l'appareil photo pour photographier vos produits et rechercher par image."
+          "cameraPermission": "BoutiQ utilise l'appareil photo pour photographier vos produits et rechercher par image.",
+          "microphonePermission": false
         }
       ],
       [
@@ -59,6 +63,12 @@
     "experiments": {
       "typedRoutes": false
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "extra": {
+      "eas": {
+        "projectId": "7d1848be-c06b-4c90-8229-9159e4b7aec5"
+      }
+    },
+    "owner": "missdee"
   }
 }
