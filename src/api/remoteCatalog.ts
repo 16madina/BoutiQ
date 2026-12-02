@@ -100,6 +100,7 @@ export async function syncRemoteCatalog(): Promise<void> {
         salesEnabled: !!s.sales_enabled,
         delivery: 'Livraison à convenir avec le vendeur',
         collections: [],
+        paymentMethods: s.payment_methods?.length ? s.payment_methods : undefined,
       });
       heroImages[s.slug] = [s.banner_path, ...(s.hero_paths ?? [])]
         .map((path) => storeMediaUrl(path))

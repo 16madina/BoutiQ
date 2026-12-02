@@ -119,6 +119,7 @@ export async function ensureRemoteStore(): Promise<string> {
           city: store.city,
           country: store.country,
           category: store.categoryId,
+          ...(store.paymentMethods?.length ? { payment_methods: store.paymentMethods } : {}),
         })
         .select('id')
         .single(),
@@ -129,6 +130,16 @@ export async function ensureRemoteStore(): Promise<string> {
   // Réglages de vitrine, collections, logo, bannière : en complément, sans bloquer la publication.
   await syncStoreExtras(storeId).catch(() => {});
   return storeId;
+}
+
+/** Modes de paiement acceptés : enregistrés tout de suite (la commande est vérifiée par le serveur). */
+export async function savePaymentMethods(methods: NonNullable<SellerStore['paymentMethods']>) {
+  if (!methods.length) throw new SyncError('Gardez au moins un mode de paiement.', 'invalid');
+  seller().updateStore({ paymentMethods: methods });
+  const { store } = seller();
+  if (!store?.remoteId) return; // envoyé avec la boutique à la première publication
+  ok(await client().from('stores').update({ payment_methods: methods }).eq('id', store.remoteId));
+  syncRemoteCatalog();
 }
 
 /** Nom, description, ville et catégorie : envoyés en ligne après une modification dans « Ma boutique ». */
@@ -384,7 +395,7 @@ export async function pullSellerData(): Promise<number> {
     path ? { uri: storeMediaUrl(path) ?? '', width, height, remotePath: path } : undefined;
 
   const store: SellerStore = local
-    ? { ...local, remoteId: remoteStore.id, collections }
+    ? { ...local, remoteId: remoteStore.id, collections, paymentMethods: remoteStore.payment_methods }
     : {
         id: remoteStore.id,
         remoteId: remoteStore.id,
@@ -393,6 +404,7 @@ export async function pullSellerData(): Promise<number> {
         description: remoteStore.description,
         city: remoteStore.city,
         country: remoteStore.country,
+        paymentMethods: remoteStore.payment_methods,
         categoryId: remoteStore.category as CategoryId,
         logo: toImage(remoteStore.logo_path, 600, 600),
         banner: toImage(remoteStore.banner_path, 1800, 900),

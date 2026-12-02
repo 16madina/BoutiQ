@@ -47,6 +47,8 @@ export interface SellerStore {
   rejectionReason?: string;
   createdAt: string;
   submittedAt?: string;
+  /** Modes de paiement acceptés (« Paiements acceptés ») ; absent = les trois. */
+  paymentMethods?: ('online' | 'cash_on_delivery' | 'mobile_money')[];
 }
 
 export type SellerType = 'individual' | 'business';

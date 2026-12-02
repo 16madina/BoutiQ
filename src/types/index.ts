@@ -34,6 +34,8 @@ export interface Store {
   verified: boolean;
   delivery: string;
   collections: string[];
+  /** Modes de paiement acceptés (absent = les trois). */
+  paymentMethods?: ('online' | 'cash_on_delivery' | 'mobile_money')[];
 }
 
 export interface Product {

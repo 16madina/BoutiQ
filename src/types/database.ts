@@ -421,6 +421,7 @@ export type Database = {
         Row: {
           banner_path: string | null;
           category: string;
+          payment_methods: Enums['payment_method'][];
           city: string;
           country: string;
           created_at: string;
@@ -440,6 +441,7 @@ export type Database = {
         Insert: {
           banner_path?: string | null;
           category: string;
+          payment_methods?: Enums['payment_method'][];
           city: string;
           country: string;
           description?: string;
@@ -450,6 +452,7 @@ export type Database = {
         Update: {
           banner_path?: string | null;
           category?: string;
+          payment_methods?: Enums['payment_method'][];
           city?: string;
           country?: string;
           description?: string;
@@ -471,6 +474,7 @@ export type Database = {
           description: string | null;
           followers: number | null;
           hero_paths: string[] | null;
+          payment_methods: Enums['payment_method'][] | null;
           id: string | null;
           logo_path: string | null;
           name: string | null;

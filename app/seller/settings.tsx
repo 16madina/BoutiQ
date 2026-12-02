@@ -34,6 +34,7 @@ import { STATUS_META } from '@/components/seller/StatusBadge';
 import { StoreInsights } from '@/components/seller/StoreInsights';
 import { StoreAvatar } from '@/components/StoreAvatar';
 import { StoreSheet } from '@/components/storefront/StoreSheet';
+import { PaymentMethodsSettings } from '@/components/seller/PaymentMethodsSettings';
 import { SUPPORT_EMAIL } from '@/config/legal';
 import { shareAnywhere, shareOnWhatsApp, storeDisplayAddress, storeShareMessage } from '@/config/links';
 import { useSeller } from '@/store/useSeller';
@@ -190,6 +191,12 @@ export default function SellerProfile() {
               </View>
             </View>
           </View>
+        </View>
+
+        {/* Paiements acceptés */}
+        <View style={{ gap: 10 }}>
+          <Text style={typography.h3}>Paiements acceptés</Text>
+          <PaymentMethodsSettings />
         </View>
 
         {/* Mes chiffres */}

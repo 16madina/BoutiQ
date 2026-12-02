@@ -59,7 +59,13 @@ import { useSeller } from "@/store/useSeller";
 import { useShop } from "@/store/useShop";
 import { peekProduct } from "@/api/catalog";
 import { colors, fonts, radii, shadows, spacing, typography } from "@/theme";
-import { cheapestZone, citySuggestions, countryCode, estimateDelivery, etaText } from "@/utils/delivery";
+import {
+  cheapestZone,
+  citySuggestions,
+  countryCode,
+  estimateDelivery,
+  etaText,
+} from "@/utils/delivery";
 import { deviceCountry, dialFor, phoneDigits } from "@/utils/prefill";
 import { formatFCFA } from "@/utils/format";
 import { haptics } from "@/utils/haptics";
@@ -149,7 +155,12 @@ export default function CheckoutScreen() {
   const accountPhone = useAuth((s) => s.session?.phone) ?? "";
   const sellerStore = useSeller((s) => s.store);
   const sellerDetails = useSeller((s) => s.details);
-  const knownPhone = profile.phone || accountPhone || sellerDetails?.phone || sellerDetails?.whatsapp || "";
+  const knownPhone =
+    profile.phone ||
+    accountPhone ||
+    sellerDetails?.phone ||
+    sellerDetails?.whatsapp ||
+    "";
   const knownCity = profile.city || sellerStore?.city || "";
   const dial = dialFor(countryCode(sellerStore?.country) ?? deviceCountry());
   const [name, setName] = useState(profile.fullName);
@@ -179,18 +190,31 @@ export default function CheckoutScreen() {
   }, [profile.fullName, knownPhone, knownCity, profile.address]);
   // Villes proposées : celles des zones de livraison des articles du panier (sinon les grandes
   // villes de leurs pays), pour remplir la ville d'un toucher et voir tout de suite les frais.
-  const cartZones = groups.flatMap((g) => g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? []));
+  const cartZones = groups.flatMap((g) =>
+    g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? []),
+  );
   const cityChoices = [
     ...new Set([
       ...cartZones.filter((z) => z.city).map((z) => z.city!),
-      ...cartZones.filter((z) => !z.city).flatMap((z) => citySuggestions(z.country, "", [], 3)),
+      ...cartZones
+        .filter((z) => !z.city)
+        .flatMap((z) => citySuggestions(z.country, "", [], 3)),
     ]),
   ].slice(0, 8);
   // Livraison estimée par boutique (une livraison par boutique), d'après la ville saisie.
   const deliveries = Object.fromEntries(
-    groups.map((g) => [g.storeKey, estimateDelivery(g.lines.map((l) => peekProduct(l.productId)?.deliveryZones), city, g.country)]),
+    groups.map((g) => [
+      g.storeKey,
+      estimateDelivery(
+        g.lines.map((l) => peekProduct(l.productId)?.deliveryZones),
+        city,
+        g.country,
+      ),
+    ]),
   );
-  const shipList = Object.values(deliveries).filter((d): d is NonNullable<typeof d> => !!d);
+  const shipList = Object.values(deliveries).filter(
+    (d): d is NonNullable<typeof d> => !!d,
+  );
   const shipKnown = shipList.some((d) => d.price != null);
   const shipUnknown = shipList.some((d) => d.price == null);
   const shipTotal = shipList.reduce((n, d) => n + (d.price ?? 0), 0);
@@ -198,6 +222,7 @@ export default function CheckoutScreen() {
   // Total payé : articles + livraisons connues (le serveur fait le même calcul).
   const grand = total + shipTotal;
   const [note, setNote] = useState("");
+  // Mode préféré du client ; chaque boutique applique le sien si elle ne l'accepte pas (voir plus bas).
   const [payment, setPayment] = useState<PaymentMethod>("cash_on_delivery");
   const [provider, setProvider] = useState<MobileMoney | undefined>();
   const [showErrors, setShowErrors] = useState(false);
@@ -206,7 +231,12 @@ export default function CheckoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
   // Après la commande : « Enregistrer ces informations pour la prochaine fois ? »
-  const [toSave, setToSave] = useState<{ fullName: string; phone: string; city: string; address: string } | null>(null);
+  const [toSave, setToSave] = useState<{
+    fullName: string;
+    phone: string;
+    city: string;
+    address: string;
+  } | null>(null);
   const [saved, setSaved] = useState<boolean | null>(null);
 
   // Paiement en ligne (FeexPay) : proposé si le service est ouvert et que toutes les boutiques sont dans un pays couvert.
@@ -216,15 +246,65 @@ export default function CheckoutScreen() {
     loadService();
   }, [loadService]);
   // Les réseaux proposés sont ceux du pays des boutiques (Wave et Orange au Sénégal, MTN et Moov au Bénin…).
-  const payCountry = countryPayments(groups[0]?.country);
-  const sameCountry = groups.every(
-    (g) => countryPayments(g.country).code === payCountry.code,
+  // Pays du paiement en ligne : celui des boutiques qui l'acceptent (un seul paiement Mobile Money
+  // pour toutes les commandes payées maintenant, donc un seul pays).
+  const payCountry = countryPayments(
+    (groups.find((g) => g.paymentMethods.includes("online")) ?? groups[0])
+      ?.country,
   );
-  const canPayOnline =
+  const onlineOk = (g: (typeof groups)[number]) =>
     !!service?.available &&
-    groups.length > 0 &&
     payCountry.provider === "feexpay" &&
-    sameCountry;
+    countryPayments(g.country).code === payCountry.code;
+  const canPayOnline = groups.some(
+    (g) => g.paymentMethods.includes("online") && onlineOk(g),
+  );
+  // Modes proposés au client : ceux qu'au moins une boutique accepte.
+  const offered = (
+    ["online", "cash_on_delivery", "mobile_money"] as PaymentMethod[]
+  ).filter((m) =>
+    m === "online"
+      ? canPayOnline
+      : groups.some((g) => g.paymentMethods.includes(m)),
+  );
+  const pref: PaymentMethod = offered.includes(payment)
+    ? payment
+    : (offered[0] ?? "cash_on_delivery");
+  // Mode de chaque boutique : celui choisi par le client s'il est accepté, sinon le plus proche
+  // (une boutique « paiement en ligne seulement » est payée maintenant, les autres à la livraison).
+  const methodFor = (g: (typeof groups)[number]): PaymentMethod | null => {
+    const order: PaymentMethod[] =
+      pref === "online"
+        ? ["online", "cash_on_delivery", "mobile_money"]
+        : pref === "cash_on_delivery"
+          ? ["cash_on_delivery", "mobile_money", "online"]
+          : ["mobile_money", "cash_on_delivery", "online"];
+    return (
+      order.find(
+        (m) => g.paymentMethods.includes(m) && (m !== "online" || onlineOk(g)),
+      ) ?? null
+    );
+  };
+  const methods = Object.fromEntries(
+    groups.map((g) => [g.storeKey, methodFor(g)]),
+  ) as Record<string, PaymentMethod | null>;
+  const blocked = groups.filter((g) => !methods[g.storeKey]);
+  const anyOnline = groups.some((g) => methods[g.storeKey] === "online");
+  const anyMobileMoney = groups.some(
+    (g) => methods[g.storeKey] === "mobile_money",
+  );
+  // Montant d'une boutique : articles (après code promo) + sa livraison connue.
+  const groupAmount = (g: (typeof groups)[number]) =>
+    g.total -
+    (applied[g.storeKey]?.discount ?? 0) +
+    (deliveries[g.storeKey]?.price ?? 0);
+  const nowAmount = groups
+    .filter((g) => methods[g.storeKey] === "online")
+    .reduce((n, g) => n + groupAmount(g), 0);
+  const laterAmount = grand - nowAmount;
+  const mixed =
+    anyOnline &&
+    groups.some((g) => methods[g.storeKey] && methods[g.storeKey] !== "online");
   const payChannels = payCountry.payinChannels;
   const [payChannel, setPayChannel] = useState<PayChannel | undefined>();
   const [payPhone, setPayPhone] = useState(profile.phone || accountPhone);
@@ -236,8 +316,12 @@ export default function CheckoutScreen() {
     url?: string;
     redirect: boolean;
     ids: string[];
+    /** Montant payé maintenant et nombre total de commandes (avec celles payées à la livraison). */
+    amount: number;
+    total: number;
   } | null>(null);
   const [paidOnline, setPaidOnline] = useState(false);
+  const [laterCount, setLaterCount] = useState(0);
 
   // Suivi du paiement : on demande le statut toutes les 4 secondes, au plus 4 minutes.
   useEffect(() => {
@@ -257,14 +341,17 @@ export default function CheckoutScreen() {
           groups.forEach((g) => setPromoCode(g.storeKey, null));
           haptics.success();
           setPaidOnline(true);
-          setDone(paying.ids.length);
+          setDone(paying.total);
           setPaying(null);
           return;
         }
         if (r.status === "failed") {
           haptics.medium();
           setError(
-            "Le paiement n’a pas abouti. La commande est annulée : vous pouvez réessayer.",
+            withLater(
+              "Le paiement n’a pas abouti. La commande est annulée : vous pouvez réessayer.",
+              paying.total - paying.ids.length,
+            ),
           );
           setPaying(null);
           return;
@@ -306,16 +393,19 @@ export default function CheckoutScreen() {
         ? "Indiquez un numéro joignable."
         : null,
     city: city.trim().length < 2 ? "Indiquez votre ville." : null,
+    method: blocked.length
+      ? `« ${blocked[0].storeName} » accepte seulement le paiement en ligne, pas encore disponible pour cette commande. Retirez ses articles du panier pour commander le reste.`
+      : null,
     provider:
-      payment === "mobile_money" && !provider
+      anyMobileMoney && !provider
         ? "Choisissez votre service Mobile Money."
         : null,
     payChannel:
-      payment === "online" && !payChannel
+      anyOnline && !payChannel
         ? "Choisissez votre service Mobile Money."
         : null,
     payPhone:
-      payment === "online" && !mobileMoneyPhoneOk(payCountry, payPhone)
+      anyOnline && !mobileMoneyPhoneOk(payCountry, payPhone)
         ? `Numéro Mobile Money : ${payCountry.digits} chiffres, par exemple ${payCountry.example}.`
         : null,
   };
@@ -337,7 +427,7 @@ export default function CheckoutScreen() {
     setBusy(true);
     setError(null);
     try {
-      const ids = await placeOrders(
+      const placed = await placeOrders(
         groups,
         {
           name: name.trim(),
@@ -345,7 +435,7 @@ export default function CheckoutScreen() {
           city: city.trim(),
           address: address.trim() || undefined,
         },
-        payment,
+        methods as Record<string, PaymentMethod>,
         provider,
         note.trim(),
         Object.fromEntries(
@@ -353,7 +443,12 @@ export default function CheckoutScreen() {
         ),
       );
       // Informations nouvelles ou différentes de celles enregistrées : on proposera de les garder.
-      const entered = { fullName: name.trim(), phone: phone.trim(), city: city.trim(), address: address.trim() };
+      const entered = {
+        fullName: name.trim(),
+        phone: phone.trim(),
+        city: city.trim(),
+        address: address.trim(),
+      };
       if (
         entered.fullName !== profile.fullName.trim() ||
         entered.phone !== profile.phone.trim() ||
@@ -361,7 +456,19 @@ export default function CheckoutScreen() {
         entered.address !== profile.address.trim()
       )
         setToSave(entered);
-      if (payment === "online" && payChannel) {
+      const ids = placed.filter((o) => o.payment === "online").map((o) => o.id);
+      // Commandes payées à la livraison : envoyées, on les retire du panier tout de suite.
+      const later = placed
+        .filter((o) => o.payment !== "online")
+        .map((o) => o.storeKey);
+      setLaterCount(later.length);
+      removeLines(
+        groups
+          .filter((g) => later.includes(g.storeKey))
+          .flatMap((g) => g.lines),
+      );
+      later.forEach((k) => setPromoCode(k, null));
+      if (ids.length && payChannel) {
         // Commandes créées « en attente de paiement » : on lance le paiement Mobile Money.
         let r;
         try {
@@ -373,15 +480,18 @@ export default function CheckoutScreen() {
             ExpoLinking.createURL("/payment-return"),
           );
         } catch (e) {
-          // Paiement impossible à lancer : les commandes sont annulées (le stock est rendu).
+          // Paiement impossible à lancer : les commandes à payer maintenant sont annulées (le stock est rendu).
           await Promise.allSettled(
             ids.map((id) => setOrderStatus(id, "cancelled")),
           );
-          throw e;
+          throw new Error(withLater((e as Error).message, later.length));
         }
         if (r.status === "failed")
           throw new Error(
-            "Le paiement a été refusé. Vérifiez votre numéro et votre solde, puis réessayez.",
+            withLater(
+              "Le paiement a été refusé. Vérifiez votre numéro et votre solde, puis réessayez.",
+              later.length,
+            ),
           );
         const redirect = !!r.paymentUrl;
         if (r.status === "succeeded") {
@@ -389,17 +499,22 @@ export default function CheckoutScreen() {
           groups.forEach((g) => setPromoCode(g.storeKey, null));
           haptics.success();
           setPaidOnline(true);
-          setDone(ids.length);
+          setDone(placed.length);
           return;
         }
-        setPaying({ payinId: r.payinId, url: r.paymentUrl, redirect, ids });
+        setPaying({
+          payinId: r.payinId,
+          url: r.paymentUrl,
+          redirect,
+          ids,
+          amount: nowAmount,
+          total: placed.length,
+        });
         if (r.paymentUrl) Linking.openURL(r.paymentUrl).catch(() => {});
         return;
       }
-      removeLines(groups.flatMap((g) => g.lines));
-      groups.forEach((g) => setPromoCode(g.storeKey, null));
       haptics.success();
-      setDone(ids.length);
+      setDone(placed.length);
     } catch (e) {
       haptics.medium();
       setError((e as Error).message);
@@ -433,19 +548,34 @@ export default function CheckoutScreen() {
                 : "Commande envoyée !"}
           </Text>
           <Text style={styles.doneText}>
-            {paidOnline
-              ? "Votre commande est payée. Le vendeur la prépare et vous livre. Touchez « J’ai reçu ma commande » une fois livré."
-              : "Le vendeur va confirmer et vous livrer. Vous payez à la réception. Touchez « J’ai reçu ma commande » une fois livré."}
+            {paidOnline && laterCount
+              ? `Le paiement en ligne est reçu. ${laterCount > 1 ? "Les autres commandes se paient" : "L’autre commande se paie"} à la réception. Touchez « J’ai reçu ma commande » une fois livré.`
+              : paidOnline
+                ? "Votre commande est payée. Le vendeur la prépare et vous livre. Touchez « J’ai reçu ma commande » une fois livré."
+                : "Le vendeur va confirmer et vous livrer. Vous payez à la réception. Touchez « J’ai reçu ma commande » une fois livré."}
           </Text>
         </Animated.View>
         {toSave && saved == null ? (
           <View style={styles.saveCard}>
-            <Text style={styles.saveTitle}>Enregistrer ces informations pour la prochaine fois ?</Text>
+            <Text style={styles.saveTitle}>
+              Enregistrer ces informations pour la prochaine fois ?
+            </Text>
             <Text style={styles.saveText}>
-              {[toSave.fullName, toSave.phone, [toSave.address, toSave.city].filter(Boolean).join(", ")].filter(Boolean).join("\n")}
+              {[
+                toSave.fullName,
+                toSave.phone,
+                [toSave.address, toSave.city].filter(Boolean).join(", "),
+              ]
+                .filter(Boolean)
+                .join("\n")}
             </Text>
             <View style={{ flexDirection: "row", gap: 10 }}>
-              <PrimaryButton label="Non merci" variant="light" onPress={() => setSaved(false)} style={{ flex: 1, height: 46 }} />
+              <PrimaryButton
+                label="Non merci"
+                variant="light"
+                onPress={() => setSaved(false)}
+                style={{ flex: 1, height: 46 }}
+              />
               <PrimaryButton
                 label="Oui, enregistrer"
                 onPress={() => {
@@ -458,7 +588,10 @@ export default function CheckoutScreen() {
             </View>
           </View>
         ) : saved ? (
-          <Text style={styles.savedText}>Vos informations sont enregistrées. Vous pouvez les modifier dans votre Profil.</Text>
+          <Text style={styles.savedText}>
+            Vos informations sont enregistrées. Vous pouvez les modifier dans
+            votre Profil.
+          </Text>
         ) : null}
         <View style={{ alignSelf: "stretch", gap: 10 }}>
           <PrimaryButton
@@ -501,7 +634,7 @@ export default function CheckoutScreen() {
           <Text style={styles.doneText}>
             {paying.redirect
               ? `Terminez le paiement dans ${label}, puis revenez ici. La page se met à jour toute seule.`
-              : `Validez le paiement de ${formatFCFA(grand)} sur votre téléphone (${label}). La page se met à jour toute seule.`}
+              : `Validez le paiement de ${formatFCFA(paying.amount)} sur votre téléphone (${label}). La page se met à jour toute seule.`}
           </Text>
         </Animated.View>
         <View style={{ alignSelf: "stretch", gap: 10 }}>
@@ -587,7 +720,11 @@ export default function CheckoutScreen() {
             autoCapitalize="words"
             placeholder="Ex. Abidjan"
             error={err("city")}
-            hint={!city.trim() && cityChoices.length ? "Choisissez votre ville pour voir les frais de livraison." : undefined}
+            hint={
+              !city.trim() && cityChoices.length
+                ? "Choisissez votre ville pour voir les frais de livraison."
+                : undefined
+            }
           />
           {cityChoices.length ? (
             <View style={styles.cityChips}>
@@ -601,7 +738,14 @@ export default function CheckoutScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Livrer à ${c}`}
                   >
-                    <Text style={[styles.cityChipText, on && { color: colors.white }]}>{c}</Text>
+                    <Text
+                      style={[
+                        styles.cityChipText,
+                        on && { color: colors.white },
+                      ]}
+                    >
+                      {c}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -628,7 +772,7 @@ export default function CheckoutScreen() {
           {canPayOnline ? (
             <>
               <Choice
-                active={payment === "online"}
+                active={pref === "online"}
                 onPress={() => setPayment("online")}
                 icon={
                   <CreditCard
@@ -644,53 +788,98 @@ export default function CheckoutScreen() {
                     : `${payChannels.map((c) => c.label).join(", ")}, en toute sécurité.`
                 }
               />
-              {payment === "online" && (
-                <Animated.View entering={FadeIn} style={{ gap: 10 }}>
-                  <PayChannelPicker
-                    channels={payChannels}
-                    selected={payChannel}
-                    onSelect={setPayChannel}
-                  />
-                  {err("payChannel") ? (
-                    <Text style={styles.error}>{err("payChannel")}</Text>
-                  ) : null}
-                  <FormField
-                    label="Numéro qui paie"
-                    required
-                    value={payPhone}
-                    onChangeText={setPayPhone}
-                    keyboardType="phone-pad"
-                    placeholder={payCountry.example}
-                    prefix={
-                      <Text style={styles.providerText}>{payCountry.dial}</Text>
-                    }
-                    hint="Le numéro du compte Mobile Money qui va payer."
-                    error={err("payPhone")}
-                  />
-                </Animated.View>
-              )}
             </>
           ) : null}
-          <Choice
-            active={payment === "cash_on_delivery"}
-            onPress={() => setPayment("cash_on_delivery")}
-            icon={
-              <Banknote size={22} color={colors.cognac} strokeWidth={1.8} />
-            }
-            title="Espèces à la livraison"
-            sub="Vous payez quand vous recevez votre commande."
-          />
-          <Choice
-            active={payment === "mobile_money"}
-            onPress={() => setPayment("mobile_money")}
-            icon={
-              <Smartphone size={22} color={colors.cognac} strokeWidth={1.8} />
-            }
-            title="Mobile Money à la livraison"
-            sub="Wave, Orange Money, MTN ou Moov, au moment de la livraison."
-          />
-          {payment === "mobile_money" && (
-            <Animated.View entering={FadeIn}>
+          {offered.includes("cash_on_delivery") ? (
+            <Choice
+              active={pref === "cash_on_delivery"}
+              onPress={() => setPayment("cash_on_delivery")}
+              icon={
+                <Banknote size={22} color={colors.cognac} strokeWidth={1.8} />
+              }
+              title="Espèces à la livraison"
+              sub="Vous payez quand vous recevez votre commande."
+            />
+          ) : null}
+          {offered.includes("mobile_money") ? (
+            <Choice
+              active={pref === "mobile_money"}
+              onPress={() => setPayment("mobile_money")}
+              icon={
+                <Smartphone size={22} color={colors.cognac} strokeWidth={1.8} />
+              }
+              title="Mobile Money à la livraison"
+              sub="Wave, Orange Money, MTN ou Moov, au moment de la livraison."
+            />
+          ) : null}
+          {/* Boutiques qui n'acceptent pas le mode choisi : on dit lequel elles appliquent. */}
+          {groups
+            .filter((g) => methods[g.storeKey] && methods[g.storeKey] !== pref)
+            .map((g) => (
+              <View key={g.storeKey} style={styles.methodNote}>
+                <TriangleAlert
+                  size={16}
+                  color={colors.cognac}
+                  strokeWidth={2}
+                />
+                <Text style={styles.methodNoteText}>
+                  <Text style={{ fontFamily: fonts.semibold }}>
+                    {g.storeName}
+                  </Text>
+                  {methods[g.storeKey] === "online"
+                    ? " demande le paiement avant la livraison : sa commande se paie maintenant."
+                    : ` n’accepte pas le paiement en ligne : ${methods[g.storeKey] === "cash_on_delivery" ? "espèces" : "Mobile Money"} à la livraison.`}
+                </Text>
+              </View>
+            ))}
+          {blocked.map((g) => (
+            <View
+              key={g.storeKey}
+              style={[styles.methodNote, styles.methodBlocked]}
+            >
+              <TriangleAlert size={16} color={colors.promo} strokeWidth={2} />
+              <Text style={styles.methodNoteText}>
+                <Text style={{ fontFamily: fonts.semibold }}>
+                  {g.storeName}
+                </Text>
+                {
+                  " accepte seulement le paiement en ligne, pas encore disponible pour cette commande. Retirez ses articles du panier pour commander le reste."
+                }
+              </Text>
+            </View>
+          ))}
+          {anyOnline ? (
+            <Animated.View entering={FadeIn} style={{ gap: 10 }}>
+              <PayChannelPicker
+                channels={payChannels}
+                selected={payChannel}
+                onSelect={setPayChannel}
+              />
+              {err("payChannel") ? (
+                <Text style={styles.error}>{err("payChannel")}</Text>
+              ) : null}
+              <FormField
+                label="Numéro qui paie"
+                required
+                value={payPhone}
+                onChangeText={setPayPhone}
+                keyboardType="phone-pad"
+                placeholder={payCountry.example}
+                prefix={
+                  <Text style={styles.providerText}>{payCountry.dial}</Text>
+                }
+                hint="Le numéro du compte Mobile Money qui va payer."
+                error={err("payPhone")}
+              />
+            </Animated.View>
+          ) : null}
+          {anyMobileMoney && (
+            <Animated.View entering={FadeIn} style={{ gap: 6 }}>
+              {pref !== "mobile_money" ? (
+                <Text style={styles.subLabel}>
+                  Service Mobile Money pour payer à la livraison
+                </Text>
+              ) : null}
               <PayChannelPicker
                 channels={MOBILE_MONEY.map((m) => ({
                   ...m,
@@ -709,8 +898,8 @@ export default function CheckoutScreen() {
           <View style={styles.trust}>
             <ShieldCheck size={18} color={colors.success} strokeWidth={1.8} />
             <Text style={styles.trustText}>
-              {payment === "online"
-                ? "Votre argent est gardé par BoutiQ et versé au vendeur seulement quand vous touchez « J’ai reçu ma commande »."
+              {anyOnline
+                ? "L’argent payé maintenant est gardé par BoutiQ et versé au vendeur seulement quand vous touchez « J’ai reçu ma commande »."
                 : "Vous ne payez rien maintenant. La vente est confirmée au vendeur quand vous touchez « J’ai reçu ma commande »."}
             </Text>
           </View>
@@ -731,26 +920,68 @@ export default function CheckoutScreen() {
                       {count} article{count > 1 ? "s" : ""} · livré par la
                       boutique
                     </Text>
+                    {methods[g.storeKey] ? (
+                      <Text
+                        style={[typography.caption, { color: colors.cognac }]}
+                      >
+                        {METHOD_LABEL[methods[g.storeKey]!]}
+                      </Text>
+                    ) : null}
                   </View>
                   <Text style={styles.sumPrice}>{formatFCFA(g.total)}</Text>
                 </View>
-                {!city.trim() && cheapestZone(g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? [])) ? (
+                {!city.trim() &&
+                cheapestZone(
+                  g.lines.flatMap(
+                    (l) => peekProduct(l.productId)?.deliveryZones ?? [],
+                  ),
+                ) ? (
                   <View style={styles.shipBox}>
-                    <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
-                      <Text style={styles.shipLabel}>Livraison selon votre ville</Text>
+                    <View
+                      style={[
+                        styles.sumRow,
+                        { justifyContent: "space-between" },
+                      ]}
+                    >
+                      <Text style={styles.shipLabel}>
+                        Livraison selon votre ville
+                      </Text>
                       <Text style={styles.shipPrice}>
-                        dès {formatFCFA(cheapestZone(g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? []))!.price)}
+                        dès{" "}
+                        {formatFCFA(
+                          cheapestZone(
+                            g.lines.flatMap(
+                              (l) =>
+                                peekProduct(l.productId)?.deliveryZones ?? [],
+                            ),
+                          )!.price,
+                        )}
                       </Text>
                     </View>
                   </View>
                 ) : null}
                 {deliveries[g.storeKey] ? (
                   <View style={styles.shipBox}>
-                    <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
+                    <View
+                      style={[
+                        styles.sumRow,
+                        { justifyContent: "space-between" },
+                      ]}
+                    >
                       <Text style={styles.shipLabel} numberOfLines={1}>
-                        Livraison{deliveries[g.storeKey]!.label ? ` · ${deliveries[g.storeKey]!.label}` : ""}
+                        Livraison
+                        {deliveries[g.storeKey]!.label
+                          ? ` · ${deliveries[g.storeKey]!.label}`
+                          : ""}
                       </Text>
-                      <Text style={[styles.shipPrice, deliveries[g.storeKey]!.price === 0 && { color: colors.success }]}>
+                      <Text
+                        style={[
+                          styles.shipPrice,
+                          deliveries[g.storeKey]!.price === 0 && {
+                            color: colors.success,
+                          },
+                        ]}
+                      >
                         {deliveries[g.storeKey]!.price == null
                           ? "À convenir"
                           : deliveries[g.storeKey]!.price === 0
@@ -758,10 +989,16 @@ export default function CheckoutScreen() {
                             : formatFCFA(deliveries[g.storeKey]!.price!)}
                       </Text>
                     </View>
-                    {deliveries[g.storeKey]!.price != null && etaText(deliveries[g.storeKey]!.delay) ? (
-                      <Text style={styles.shipEta}>{etaText(deliveries[g.storeKey]!.delay)}</Text>
+                    {deliveries[g.storeKey]!.price != null &&
+                    etaText(deliveries[g.storeKey]!.delay) ? (
+                      <Text style={styles.shipEta}>
+                        {etaText(deliveries[g.storeKey]!.delay)}
+                      </Text>
                     ) : deliveries[g.storeKey]!.price == null ? (
-                      <Text style={typography.caption}>Ce vendeur ne livre pas encore à {city.trim()} : il vous contactera.</Text>
+                      <Text style={typography.caption}>
+                        Ce vendeur ne livre pas encore à {city.trim()} : il vous
+                        contactera.
+                      </Text>
                     ) : null}
                   </View>
                 ) : null}
@@ -869,14 +1106,39 @@ export default function CheckoutScreen() {
           )}
           {shipList.length ? (
             <>
-              <View style={[styles.sumRow, { justifyContent: "space-between", marginTop: 4 }]}>
+              <View
+                style={[
+                  styles.sumRow,
+                  { justifyContent: "space-between", marginTop: 4 },
+                ]}
+              >
                 <Text style={typography.caption}>Articles</Text>
-                <Text style={[typography.caption, { fontFamily: fonts.semibold, color: colors.text }]}>{formatFCFA(total)}</Text>
+                <Text
+                  style={[
+                    typography.caption,
+                    { fontFamily: fonts.semibold, color: colors.text },
+                  ]}
+                >
+                  {formatFCFA(total)}
+                </Text>
               </View>
-              <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
-                <Text style={typography.caption}>Livraison{shipCount > 1 ? ` (${shipCount} boutiques)` : ""}</Text>
-                <Text style={[typography.caption, { fontFamily: fonts.semibold, color: colors.text }]}>
-                  {!shipKnown ? "À convenir" : shipTotal === 0 ? "Gratuite" : formatFCFA(shipTotal)}
+              <View
+                style={[styles.sumRow, { justifyContent: "space-between" }]}
+              >
+                <Text style={typography.caption}>
+                  Livraison{shipCount > 1 ? ` (${shipCount} boutiques)` : ""}
+                </Text>
+                <Text
+                  style={[
+                    typography.caption,
+                    { fontFamily: fonts.semibold, color: colors.text },
+                  ]}
+                >
+                  {!shipKnown
+                    ? "À convenir"
+                    : shipTotal === 0
+                      ? "Gratuite"
+                      : formatFCFA(shipTotal)}
                   {shipKnown && shipUnknown ? " + à convenir" : ""}
                 </Text>
               </View>
@@ -884,8 +1146,26 @@ export default function CheckoutScreen() {
           ) : null}
           <View style={[styles.sumRow, styles.sumTotal]}>
             <Text style={typography.h3}>Total</Text>
-            <Text style={[typography.price, { fontSize: 20 }]}>{formatFCFA(grand)}</Text>
+            <Text style={[typography.price, { fontSize: 20 }]}>
+              {formatFCFA(grand)}
+            </Text>
           </View>
+          {mixed ? (
+            <View style={styles.splitBox}>
+              <View
+                style={[styles.sumRow, { justifyContent: "space-between" }]}
+              >
+                <Text style={styles.splitLabel}>À payer maintenant</Text>
+                <Text style={styles.splitValue}>{formatFCFA(nowAmount)}</Text>
+              </View>
+              <View
+                style={[styles.sumRow, { justifyContent: "space-between" }]}
+              >
+                <Text style={styles.splitLabel}>À payer à la livraison</Text>
+                <Text style={styles.splitValue}>{formatFCFA(laterAmount)}</Text>
+              </View>
+            </View>
+          ) : null}
           <Text style={typography.caption}>
             {!shipList.length
               ? cartZones.length && !city.trim()
@@ -916,9 +1196,11 @@ export default function CheckoutScreen() {
           label={
             busy
               ? "Envoi de la commande…"
-              : payment === "online"
-                ? `Payer ${formatFCFA(grand)}`
-                : `Confirmer la commande · ${formatFCFA(grand)}`
+              : mixed
+                ? `Payer ${formatFCFA(nowAmount)} et commander`
+                : anyOnline
+                  ? `Payer ${formatFCFA(grand)}`
+                  : `Confirmer la commande · ${formatFCFA(grand)}`
           }
           onPress={confirm}
           disabled={busy}
@@ -928,6 +1210,20 @@ export default function CheckoutScreen() {
       </View>
     </KeyboardAvoidingView>
   );
+}
+
+const METHOD_LABEL: Record<PaymentMethod, string> = {
+  online: "Payé maintenant (Mobile Money)",
+  cash_on_delivery: "Espèces à la livraison",
+  mobile_money: "Mobile Money à la livraison",
+};
+
+/** Message d'erreur du paiement en ligne, en rappelant que les commandes payées à la livraison sont parties. */
+function withLater(msg: string, later: number) {
+  if (!later) return msg;
+  return later > 1
+    ? `${msg} Vos ${later} commandes à payer à la livraison sont bien envoyées.`
+    : `${msg} Votre commande à payer à la livraison est bien envoyée.`;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -975,18 +1271,96 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
-  saveCard: { alignSelf: "stretch", gap: 10, padding: 14, borderRadius: radii.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  methodNote: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-start",
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.tint,
+  },
+  methodBlocked: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.promo,
+  },
+  methodNoteText: {
+    flex: 1,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.text,
+  },
+  subLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  splitBox: {
+    gap: 6,
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.tint,
+  },
+  splitLabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.text },
+  splitValue: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
+  saveCard: {
+    alignSelf: "stretch",
+    gap: 10,
+    padding: 14,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   saveTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
-  saveText: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.textSecondary, lineHeight: 19 },
-  savedText: { alignSelf: "stretch", textAlign: "center", fontFamily: fonts.medium, fontSize: 13, color: colors.success },
+  saveText: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    lineHeight: 19,
+  },
+  savedText: {
+    alignSelf: "stretch",
+    textAlign: "center",
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.success,
+  },
   cityChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -6 },
-  cityChip: { paddingHorizontal: 12, height: 32, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, justifyContent: "center" },
-  cityChipOn: { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary },
+  cityChip: {
+    paddingHorizontal: 12,
+    height: 32,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: "center",
+  },
+  cityChipOn: {
+    backgroundColor: colors.buttonPrimary,
+    borderColor: colors.buttonPrimary,
+  },
   cityChipText: { fontFamily: fonts.medium, fontSize: 13, color: colors.text },
-  shipBox: { gap: 2, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radii.md, backgroundColor: colors.background },
-  shipLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary },
+  shipBox: {
+    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    backgroundColor: colors.background,
+  },
+  shipLabel: {
+    flex: 1,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
   shipPrice: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
-  shipEta: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.success },
+  shipEta: {
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+    color: colors.success,
+  },
   prefillHint: {
     fontFamily: fonts.regular,
     fontSize: 13,
