@@ -20,7 +20,6 @@ import {
   Store as StoreIcon,
   Tag,
   TicketPercent,
-  Truck,
 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -569,6 +568,16 @@ export default function ProductScreen() {
           </Text>
         </View>
 
+        {/* Livraison : destination, prix et date estimée, juste sous le prix */}
+        <View style={styles.section}>
+          <DeliveryInfo
+            zones={product.deliveryZones}
+            note={product.deliveryNote}
+            fallback={store?.delivery ?? "Livraison locale et régionale"}
+            city={buyerCity || undefined}
+          />
+        </View>
+
         {/* Options : variantes, couleurs, tailles */}
         {!!product.variants?.length && (
           <View style={styles.section}>
@@ -736,30 +745,8 @@ export default function ProductScreen() {
           </View>
         )}
 
-        {/* Livraison et paiement */}
+        {/* Paiement */}
         <View style={[styles.section, styles.infoCard]}>
-          <View
-            style={[
-              styles.infoRow,
-              product.deliveryZones?.length
-                ? { alignItems: "flex-start" }
-                : null,
-            ]}
-          >
-            <View>
-              <Truck size={20} strokeWidth={1.6} color={colors.cognac} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoTitle}>Livraison</Text>
-              <DeliveryInfo
-                zones={product.deliveryZones}
-                note={product.deliveryNote}
-                fallback={store?.delivery ?? "Livraison locale et régionale"}
-                city={buyerCity || undefined}
-              />
-            </View>
-          </View>
-          <View style={styles.infoDivider} />
           <View style={styles.infoRow}>
             <View>
               <ShieldCheck size={20} strokeWidth={1.6} color={colors.cognac} />

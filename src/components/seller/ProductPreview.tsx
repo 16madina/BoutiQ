@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Truck, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import {
   Modal,
   ScrollView,
@@ -149,16 +149,7 @@ export function ProductPreview({
               {form.description ? (
                 <Text style={styles.description}>{form.description}</Text>
               ) : null}
-              <View style={styles.delivery}>
-                <Truck size={18} color={colors.cognac} strokeWidth={1.7} />
-                <View style={{ flex: 1 }}>
-                  <DeliveryInfo
-                    zones={form.deliveryZones}
-                    note={form.deliveryNote}
-                    fallback="Livraison à convenir avec le vendeur"
-                  />
-                </View>
-              </View>
+              <DeliveryInfo zones={form.deliveryZones} note={form.deliveryNote} fallback="Livraison à convenir avec le vendeur" />
             </View>
           </View>
         </ScrollView>

@@ -6,8 +6,10 @@ import { FormField, SelectField } from "@/components/seller/FormField";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { usePicker, usePickerResult } from "@/store/usePicker";
 import { colors, fonts, radii } from "@/theme";
-import type { DeliveryZone } from "@/types/seller";
+import type { DeliveryDelay, DeliveryZone } from "@/types/seller";
 import {
+  DELAYS,
+  delayOf,
   citySuggestions,
   countryOf,
   norm,
@@ -23,6 +25,7 @@ type Draft = {
   city: string;
   price: string;
   free: boolean;
+  delay?: DeliveryDelay;
 };
 
 const money = (n: number, country: string) =>
@@ -59,7 +62,7 @@ export function DeliveryZonesEditor({
     setError(null);
     // Nouvelle zone : même pays que la dernière ajoutée, sinon le pays de la boutique.
     const country = zones[zones.length - 1]?.country ?? defaultCountry;
-    setDraft({ index: null, country, city: "", price: "", free: false });
+    setDraft({ index: null, country, city: "", price: "", free: false, delay: zones[zones.length - 1]?.delay });
   };
 
   const edit = (i: number) => {
@@ -71,6 +74,7 @@ export function DeliveryZonesEditor({
       city: z.city ?? "",
       price: z.price ? String(z.price) : "",
       free: z.price === 0,
+      delay: z.delay,
     });
   };
 
@@ -95,6 +99,7 @@ export function DeliveryZonesEditor({
       country: draft.country,
       ...(city ? { city } : {}),
       price,
+      ...(draft.delay ? { delay: draft.delay } : {}),
     };
     // Même pays et même ville déjà présents : on remplace le prix.
     const same = zones.findIndex(
@@ -154,14 +159,19 @@ export function DeliveryZonesEditor({
                   {countryOf(z.country)?.name ?? z.country}
                 </Text>
               </View>
-              <Text
-                style={[
-                  styles.zonePrice,
-                  z.price === 0 && { color: colors.success },
-                ]}
-              >
-                {money(z.price, z.country)}
-              </Text>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text
+                  style={[
+                    styles.zonePrice,
+                    z.price === 0 && { color: colors.success },
+                  ]}
+                >
+                  {money(z.price, z.country)}
+                </Text>
+                {delayOf(z.delay) ? (
+                  <Text style={styles.zoneCountry}>{delayOf(z.delay)!.label}</Text>
+                ) : null}
+              </View>
             </Pressable>
             <Pressable
               onPress={() => edit(i)}
@@ -279,6 +289,30 @@ export function DeliveryZonesEditor({
               </Text>
             </Pressable>
           </View>
+          <View style={{ gap: 8 }}>
+            <Text style={styles.fieldLabel}>
+              Délai de livraison <Text style={styles.optional}>facultatif</Text>
+            </Text>
+            <View style={styles.chips}>
+              {DELAYS.map((d) => {
+                const on = draft.delay === d.key;
+                return (
+                  <Pressable
+                    key={d.key}
+                    onPress={() => {
+                      haptics.selection();
+                      setDraft({ ...draft, delay: on ? undefined : d.key });
+                    }}
+                    style={[styles.chip, on && styles.chipOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.chipText, on && { color: colors.white }]}>{d.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={styles.actions}>
             <PrimaryButton
@@ -339,6 +373,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   flag: { fontSize: 20 },
+  fieldLabel: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
+  optional: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.textSecondary },
+  chipOn: { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary },
   zoneCountry: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSecondary },
   zoneLabel: {
     fontFamily: fonts.semibold,

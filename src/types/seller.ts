@@ -133,4 +133,8 @@ export interface DeliveryZone {
   country: string;
   city?: string;
   price: number;
+  /** Délai de livraison (voir DELAYS dans utils/delivery). */
+  delay?: DeliveryDelay;
 }
+
+export type DeliveryDelay = 'same_day' | '1d' | '2d' | '3d' | '5d' | '1w' | '2w';

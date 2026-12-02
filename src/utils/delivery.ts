@@ -1,6 +1,46 @@
 import { COUNTRIES } from "@/data/countries";
 import { DELIVERY_CITIES } from "@/data/deliveryCities";
-import type { DeliveryZone } from "@/types/seller";
+import type { DeliveryDelay, DeliveryZone } from "@/types/seller";
+
+/** Délais proposés au vendeur (jours ouvrés comptés comme des jours, pour rester simple). */
+export const DELAYS: { key: DeliveryDelay; label: string; min: number; max: number }[] = [
+  { key: "same_day", label: "Le jour même", min: 0, max: 0 },
+  { key: "1d", label: "24 h", min: 1, max: 1 },
+  { key: "2d", label: "2 jours", min: 2, max: 2 },
+  { key: "3d", label: "3 jours", min: 3, max: 3 },
+  { key: "5d", label: "5 jours", min: 4, max: 5 },
+  { key: "1w", label: "1 semaine", min: 5, max: 7 },
+  { key: "2w", label: "2 semaines", min: 10, max: 14 },
+];
+
+export function delayOf(key?: string) {
+  return DELAYS.find((d) => d.key === key);
+}
+
+const DAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+function dayLabel(d: Date) {
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+/**
+ * Date de livraison estimée, façon grandes boutiques en ligne :
+ * « Livré aujourd’hui », « Livré demain, mer. 3 déc. », « Livré d’ici le ven. 6 déc. »,
+ * « Livré entre le lun. 9 et le mer. 11 déc. ».
+ */
+export function etaText(key?: string, now = new Date()) {
+  const d = delayOf(key);
+  if (!d) return undefined;
+  const at = (n: number) => {
+    const x = new Date(now);
+    x.setDate(x.getDate() + n);
+    return x;
+  };
+  if (d.max === 0) return "Livré aujourd’hui";
+  if (d.max === 1) return `Livré demain, ${dayLabel(at(1))}`;
+  if (d.min === d.max) return `Livré d’ici le ${dayLabel(at(d.max))}`;
+  return `Livré entre le ${dayLabel(at(d.min))} et le ${dayLabel(at(d.max))}`;
+}
 
 /** Comparaison sans accents ni majuscules. */
 export function norm(s: string) {
@@ -77,6 +117,7 @@ export function cleanZones(zones?: DeliveryZone[]): DeliveryZone[] {
         0,
         Math.min(Math.round(Number(z.price) || 0), 10_000_000),
       ),
+      ...(delayOf(z.delay) ? { delay: z.delay } : {}),
     });
     if (out.length >= 30) break;
   }
@@ -138,27 +179,29 @@ export function cheapestZone(zones?: DeliveryZone[]) {
 
 /**
  * Livraison estimée pour une commande d'une boutique (une seule livraison par boutique) :
- * le prix le plus élevé parmi ses produits pour la ville du client.
+ * le prix le plus élevé parmi ses produits pour la ville du client, et le délai le plus long.
  * - undefined : aucun produit n'a de zones (livraison à convenir, comme avant) ;
  * - { price: null } : au moins un produit ne livre pas encore à cette ville ;
- * - { price, label } : prix estimé.
+ * - { price, label, delay } : prix (et délai) estimés.
  */
 export function estimateDelivery(
   zonesPerProduct: (DeliveryZone[] | undefined)[],
   city: string,
   storeCountry?: string,
-): { price: number | null; label?: string } | undefined {
+): { price: number | null; label?: string; delay?: DeliveryDelay } | undefined {
   const withZones = zonesPerProduct.filter(
     (z): z is DeliveryZone[] => !!z?.length,
   );
   if (!withZones.length || !city.trim()) return undefined;
   let best: DeliveryZone | undefined;
+  let delay: DeliveryDelay | undefined;
   for (const zones of withZones) {
     const z = zoneFor(zones, city) ?? zoneFor(zones, city, storeCountry);
     if (!z) return { price: null };
     if (!best || z.price > best.price) best = z;
+    if (z.delay && (!delay || (delayOf(z.delay)?.max ?? 0) > (delayOf(delay)?.max ?? 0))) delay = z.delay;
   }
   return best
-    ? { price: best.price, label: best.city ?? countryOf(best.country)?.name }
+    ? { price: best.price, label: best.city ?? countryOf(best.country)?.name, delay }
     : undefined;
 }

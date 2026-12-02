@@ -58,7 +58,7 @@ import { useSeller } from "@/store/useSeller";
 import { useShop } from "@/store/useShop";
 import { peekProduct } from "@/api/catalog";
 import { colors, fonts, radii, shadows, spacing, typography } from "@/theme";
-import { estimateDelivery } from "@/utils/delivery";
+import { estimateDelivery, etaText } from "@/utils/delivery";
 import { formatFCFA } from "@/utils/format";
 import { haptics } from "@/utils/haptics";
 
@@ -822,6 +822,14 @@ export default function CheckoutScreen() {
                     </Text>
                   </View>
                 ))}
+                {rows.map(({ g, est }) =>
+                  est!.price != null && etaText(est!.delay) ? (
+                    <Text key={`eta-${g.storeKey}`} style={[typography.caption, { color: colors.success, fontFamily: fonts.semibold }]}>
+                      {groups.length > 1 ? `${g.storeName} : ` : ""}
+                      {etaText(est!.delay)}
+                    </Text>
+                  ) : null,
+                )}
                 <Text style={typography.caption}>
                   Frais de livraison à régler au moment de la livraison, en plus
                   du total.
