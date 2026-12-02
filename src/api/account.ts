@@ -53,7 +53,8 @@ export async function pullProfile() {
   const local = useProfile.getState();
   // Les champs saisis sur l'appareil gardent la priorité s'ils ne sont pas encore envoyés.
   local.update({
-    fullName: local.fullName || data.full_name || '',
+    // Nom : profil, sinon celui du compte Google / Apple.
+    fullName: local.fullName || data.full_name || (user.user_metadata?.full_name as string) || (user.user_metadata?.name as string) || '',
     phone: local.phone || data.phone || '',
     city: local.city || data.city || '',
     address: local.address || data.address || '',

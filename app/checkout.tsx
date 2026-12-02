@@ -58,7 +58,7 @@ import { useSeller } from "@/store/useSeller";
 import { useShop } from "@/store/useShop";
 import { peekProduct } from "@/api/catalog";
 import { colors, fonts, radii, shadows, spacing, typography } from "@/theme";
-import { estimateDelivery, etaText } from "@/utils/delivery";
+import { cheapestZone, citySuggestions, estimateDelivery, etaText } from "@/utils/delivery";
 import { formatFCFA } from "@/utils/format";
 import { haptics } from "@/utils/haptics";
 
@@ -170,6 +170,15 @@ export default function CheckoutScreen() {
     profile.address,
     accountPhone,
   ]);
+  // Villes proposées : celles des zones de livraison des articles du panier (sinon les grandes
+  // villes de leurs pays), pour remplir la ville d'un toucher et voir tout de suite les frais.
+  const cartZones = groups.flatMap((g) => g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? []));
+  const cityChoices = [
+    ...new Set([
+      ...cartZones.filter((z) => z.city).map((z) => z.city!),
+      ...cartZones.filter((z) => !z.city).flatMap((z) => citySuggestions(z.country, "", [], 3)),
+    ]),
+  ].slice(0, 8);
   // Livraison estimée par boutique (une livraison par boutique), d'après la ville saisie.
   const deliveries = Object.fromEntries(
     groups.map((g) => [g.storeKey, estimateDelivery(g.lines.map((l) => peekProduct(l.productId)?.deliveryZones), city, g.country)]),
@@ -543,7 +552,26 @@ export default function CheckoutScreen() {
             autoCapitalize="words"
             placeholder="Ex. Abidjan"
             error={err("city")}
+            hint={!city.trim() && cityChoices.length ? "Choisissez votre ville pour voir les frais de livraison." : undefined}
           />
+          {cityChoices.length ? (
+            <View style={styles.cityChips}>
+              {cityChoices.map((c) => {
+                const on = city.trim().toLowerCase() === c.toLowerCase();
+                return (
+                  <Pressable
+                    key={c}
+                    onPress={() => setCity(c)}
+                    style={[styles.cityChip, on && styles.cityChipOn]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Livrer à ${c}`}
+                  >
+                    <Text style={[styles.cityChipText, on && { color: colors.white }]}>{c}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
           <FormField
             label="Adresse ou repère"
             optional
@@ -671,6 +699,16 @@ export default function CheckoutScreen() {
                   </View>
                   <Text style={styles.sumPrice}>{formatFCFA(g.total)}</Text>
                 </View>
+                {!city.trim() && cheapestZone(g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? [])) ? (
+                  <View style={styles.shipBox}>
+                    <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
+                      <Text style={styles.shipLabel}>Livraison selon votre ville</Text>
+                      <Text style={styles.shipPrice}>
+                        dès {formatFCFA(cheapestZone(g.lines.flatMap((l) => peekProduct(l.productId)?.deliveryZones ?? []))!.price)}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
                 {deliveries[g.storeKey] ? (
                   <View style={styles.shipBox}>
                     <View style={[styles.sumRow, { justifyContent: "space-between" }]}>
@@ -815,7 +853,9 @@ export default function CheckoutScreen() {
           </View>
           <Text style={typography.caption}>
             {!shipList.length
-              ? "Frais de livraison éventuels à convenir avec le vendeur."
+              ? cartZones.length && !city.trim()
+                ? "Choisissez votre ville ci-dessus : la livraison s’ajoute au total."
+                : "Frais de livraison éventuels à convenir avec le vendeur."
               : shipUnknown
                 ? "Livraison incluse quand le vendeur livre à votre ville ; sinon, il vous contactera pour la convenir."
                 : "Livraison incluse. Chaque boutique livre elle-même."}
@@ -900,6 +940,10 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
+  cityChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -6 },
+  cityChip: { paddingHorizontal: 12, height: 32, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, justifyContent: "center" },
+  cityChipOn: { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary },
+  cityChipText: { fontFamily: fonts.medium, fontSize: 13, color: colors.text },
   shipBox: { gap: 2, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radii.md, backgroundColor: colors.background },
   shipLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary },
   shipPrice: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
