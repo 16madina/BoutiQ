@@ -1,0 +1,271 @@
+{
+  "config": {
+    "supportEmail": null,
+    "legalEntity": null,
+    "updated": "1er décembre 2026"
+  },
+  "docs": {
+    "confidentialite": {
+      "title": "Politique de confidentialité",
+      "description": "Quelles informations BoutiQ recueille, pourquoi, avec qui elles sont partagées et comment les supprimer.",
+      "intro": "BoutiQ est une place de marché où des boutiques vendent leurs produits à des clients. Cette page explique quelles informations nous recueillons, pourquoi, et comment vous gardez la main dessus.",
+      "sections": [
+        {
+          "title": "1. Qui est responsable de vos données",
+          "paragraphs": ["Vos données sont traitées par {editeur}, qui édite l’application BoutiQ et le site boutiq.pro. {contact}"]
+        },
+        {
+          "title": "2. Les informations que nous recueillons",
+          "paragraphs": [
+            "Votre compte : votre adresse e-mail ou votre numéro de téléphone, et votre mot de passe (enregistré sous forme chiffrée, que nous ne pouvons pas lire).",
+            "Votre profil : votre nom, votre téléphone, votre ville, votre pays, votre adresse de livraison et, si vous en ajoutez une, votre photo de profil.",
+            "Si vous ouvrez une boutique : le nom, la description, la ville et le pays de la boutique, votre numéro WhatsApp, les photos de la boutique et des produits, et la pièce d’identité que vous envoyez pour la vérification.",
+            "Vos commandes : les articles, les montants, le mode de paiement choisi, l’adresse de livraison et le message laissé au vendeur.",
+            "Vos paiements et retraits en ligne : le montant, l’opérateur Mobile Money choisi (par exemple Wave, Orange Money, MTN ou Moov), le numéro de téléphone utilisé, la date et la référence de l’opération. Nous ne voyons jamais votre code secret Mobile Money.",
+            "Vos échanges : les messages que vous envoyez aux boutiques et ceux que vous recevez.",
+            "Votre activité : vos favoris, les boutiques que vous suivez, votre panier et le nombre de visites des boutiques.",
+            "Votre appareil : un identifiant de notifications, si vous les activez, pour vous envoyer les alertes."
+          ]
+        },
+        {
+          "title": "3. À quoi servent ces informations",
+          "paragraphs": [
+            "À faire fonctionner le service : créer votre compte, afficher les boutiques, passer, payer et suivre les commandes, vous permettre d’écrire à un vendeur.",
+            "À verser aux vendeurs l’argent de leurs ventes, sur le numéro Mobile Money qu’ils indiquent.",
+            "À vérifier les boutiques avant d’activer leurs ventes, pour protéger les clients.",
+            "À vous prévenir de ce qui vous concerne : paiement reçu, suivi de commande, nouveaux messages, argent versé.",
+            "À assurer la sécurité du service, à éviter la fraude et à traiter les signalements.",
+            "Nous ne vendons pas vos données, nous ne faisons pas de publicité ciblée et nous ne vous suivons pas d’une application à l’autre."
+          ]
+        },
+        {
+          "title": "4. Avec qui elles sont partagées",
+          "paragraphs": [
+            "Avec le vendeur, quand vous commandez : votre nom, votre téléphone, votre ville, votre adresse et votre message, pour qu’il puisse vous livrer.",
+            "Avec tout le monde : ce qu’une boutique publie (nom, logo, photos, produits, ville, numéro WhatsApp si le vendeur l’a donné) est visible dans l’application et sur sa page publique boutiq.pro. Votre nom est visible de la boutique à qui vous écrivez.",
+            "Avec FeexPay, notre prestataire de paiement : le montant et le numéro de téléphone de l’opération, pour encaisser un paiement ou verser l’argent d’un vendeur. Votre opérateur Mobile Money reçoit aussi ces informations.",
+            "Avec nos prestataires techniques, qui agissent pour notre compte et protègent les données : Supabase (hébergement des données), Vercel (hébergement du site boutiq.pro), Expo, Apple et Google (envoi des notifications), et un service d’envoi de SMS pour les codes de connexion.",
+            "Avec les autorités, uniquement lorsque la loi nous y oblige."
+          ]
+        },
+        {
+          "title": "5. Les autorisations de votre téléphone",
+          "paragraphs": [
+            "Photos et appareil photo : seulement quand vous choisissez une photo (profil, boutique, produit, recherche par image).",
+            "Notifications : seulement si vous les acceptez.",
+            "Face ID ou empreinte : la vérification se fait dans votre téléphone. BoutiQ ne reçoit ni votre visage ni votre empreinte.",
+            "Vous pouvez retirer une autorisation à tout moment dans les réglages de votre téléphone."
+          ]
+        },
+        {
+          "title": "6. Combien de temps nous les gardons",
+          "paragraphs": [
+            "Tant que votre compte existe. Si vous supprimez votre compte, votre profil, vos favoris, vos messages, vos notifications et votre boutique sont supprimés.",
+            "Les ventes déjà terminées restent dans l’historique du vendeur, sans votre nom, votre téléphone ni votre adresse.",
+            "Les traces des paiements et des retraits (montant, date, opérateur, numéro utilisé, référence) sont gardées aussi longtemps que la loi l’exige pour la comptabilité et la lutte contre la fraude, puis supprimées."
+          ]
+        },
+        {
+          "title": "7. Vos droits",
+          "paragraphs": [
+            "Vous pouvez consulter et corriger vos informations dans l’application (Profil, Boutique).",
+            "Vous pouvez supprimer votre compte et vos données : Paramètres → Supprimer mon compte. La marche à suivre est aussi expliquée sur boutiq.pro/suppression-compte.",
+            "Pour toute autre demande (copie de vos données, question, réclamation) : {contact}"
+          ]
+        },
+        {
+          "title": "8. Sécurité",
+          "paragraphs": [
+            "Les échanges entre l’application, le site et nos serveurs sont chiffrés. Chaque compte n’accède qu’à ses propres commandes, paiements, messages et documents. La pièce d’identité d’un vendeur n’est lisible que par lui et par l’équipe de vérification."
+          ]
+        },
+        {
+          "title": "9. Âge",
+          "paragraphs": ["BoutiQ s’adresse aux personnes majeures. Un mineur ne peut l’utiliser qu’avec l’accord d’un parent ou d’un tuteur. Nous ne recueillons pas sciemment de données d’enfants de moins de 13 ans."]
+        },
+        {
+          "title": "10. Changements",
+          "paragraphs": ["Si cette politique change de façon importante, nous vous préviendrons dans l’application avant que le changement s’applique."]
+        }
+      ]
+    },
+
+    "conditions": {
+      "title": "Conditions d’utilisation",
+      "description": "Les règles d’utilisation de BoutiQ pour les clients et les vendeurs : commandes, paiements, portefeuille, contenus interdits.",
+      "intro": "En utilisant BoutiQ, vous acceptez les règles ci-dessous. Elles sont là pour que les achats et les ventes se passent bien pour tout le monde.",
+      "sections": [
+        {
+          "title": "1. Le service",
+          "paragraphs": [
+            "BoutiQ met en relation des boutiques et des clients, dans l’application et sur le site boutiq.pro. La vente est conclue directement entre le client et le vendeur : BoutiQ n’est pas le vendeur des produits.",
+            "BoutiQ est édité par {editeur}."
+          ]
+        },
+        {
+          "title": "2. Votre compte",
+          "paragraphs": [
+            "Vous pouvez regarder les boutiques sans compte. Pour commander, écrire à un vendeur ou ouvrir une boutique, un compte est nécessaire.",
+            "Donnez des informations exactes et gardez votre mot de passe pour vous. Vous êtes responsable de ce qui est fait depuis votre compte."
+          ]
+        },
+        {
+          "title": "3. Les boutiques",
+          "paragraphs": [
+            "Une boutique ne peut vendre qu’après vérification de l’identité du vendeur.",
+            "Chaque boutique a une adresse publique (par exemple nomdelaboutique.boutiq.pro). Le nom choisi ne doit pas tromper les clients ni reprendre une marque ou le nom d’une autre personne sans droit.",
+            "Le vendeur décrit ses produits honnêtement : photos réelles, prix exact, quantité disponible à jour.",
+            "Le vendeur prépare et livre lui-même les commandes, dans les délais annoncés."
+          ]
+        },
+        {
+          "title": "4. Commandes et paiement",
+          "paragraphs": [
+            "Selon le pays, le client paie en ligne par Mobile Money (par exemple Wave, Orange Money, MTN ou Moov) ou paie le vendeur à la livraison, en espèces ou par Mobile Money. Le paiement en ligne est assuré par notre prestataire FeexPay.",
+            "Le prix affiché au moment de la commande est celui qui est payé. Les frais de livraison éventuels sont convenus avec le vendeur.",
+            "Le client peut annuler tant que la commande n’est pas confirmée ; le vendeur peut la refuser avant de l’expédier. Si une commande payée en ligne est annulée ou refusée, le client est remboursé sur son numéro Mobile Money.",
+            "À la réception, le client touche « J’ai reçu ma commande » : la vente est alors confirmée.",
+            "En cas de problème avec un produit (non conforme, abîmé, non livré), contactez d’abord le vendeur par la messagerie. Si vous ne trouvez pas d’accord, écrivez-nous : nous examinons chaque litige."
+          ]
+        },
+        {
+          "title": "5. Portefeuille vendeur et commission",
+          "paragraphs": [
+            "Quand un client paie en ligne, l’argent est gardé en attente. Il devient disponible dans le portefeuille du vendeur quand le client confirme la réception.",
+            "BoutiQ prélève une commission de 5 % sur chaque vente confirmée. Le vendeur la voit avant chaque vente dans son portefeuille.",
+            "Le vendeur retire son argent sur le numéro Mobile Money de son choix. Des frais de retrait (actuellement 1,5 %) et le montant reçu sont affichés avant de confirmer. Le vendeur vérifie le numéro : un retrait envoyé sur un numéro mal saisi ne peut pas être annulé.",
+            "En cas de fraude, de litige ou de remboursement dû à un client, nous pouvons bloquer temporairement l’argent concerné."
+          ]
+        },
+        {
+          "title": "6. Rabais et codes promo",
+          "paragraphs": ["Les rabais et les codes promo sont décidés par chaque boutique et ne valent que dans cette boutique, aux conditions qu’elle a fixées (montant minimum, durée, nombre d’utilisations)."]
+        },
+        {
+          "title": "7. Ce qui est interdit",
+          "paragraphs": [
+            "BoutiQ applique une tolérance zéro envers les contenus choquants et les comportements abusifs.",
+            "Vendre des produits illégaux, dangereux, contrefaits ou volés, des armes, des drogues, des médicaments sans autorisation ou des animaux protégés.",
+            "Publier des contenus trompeurs, haineux, violents, discriminatoires ou à caractère sexuel.",
+            "Harceler, menacer ou tromper un autre utilisateur, y compris par la messagerie.",
+            "Demander un paiement en dehors de BoutiQ pour une commande payée en ligne, ou utiliser les coordonnées d’un client à d’autres fins que sa commande."
+          ]
+        },
+        {
+          "title": "8. Signalement et modération",
+          "paragraphs": [
+            "Si une boutique, un produit ou un message vous semble contraire à ces règles, signalez-le. {contact}",
+            "Nous examinons les signalements dans les 24 heures. Nous pouvons retirer un contenu, refuser ou suspendre une boutique, ou fermer le compte de la personne responsable."
+          ]
+        },
+        {
+          "title": "9. Responsabilité",
+          "paragraphs": [
+            "Chaque vendeur est responsable de ses produits, de ses prix et de ses livraisons. BoutiQ fait de son mieux pour vérifier les boutiques et garder le service disponible, sans pouvoir garantir l’absence d’interruption."
+          ]
+        },
+        {
+          "title": "10. Fermer votre compte",
+          "paragraphs": [
+            "Vous pouvez supprimer votre compte à tout moment : Paramètres → Supprimer mon compte. Les commandes en cours doivent d’abord être terminées ou annulées, et un vendeur doit d’abord retirer l’argent de son portefeuille."
+          ]
+        },
+        {
+          "title": "11. Changements et droit applicable",
+          "paragraphs": [
+            "Ces conditions peuvent évoluer. Nous vous préviendrons dans l’application en cas de changement important.",
+            "Elles sont soumises au droit du pays où l’éditeur de BoutiQ est établi."
+          ]
+        }
+      ]
+    },
+
+    "suppression-compte": {
+      "title": "Supprimer votre compte",
+      "description": "Comment supprimer votre compte BoutiQ et vos données, et ce qui est gardé.",
+      "intro": "Vous pouvez supprimer votre compte BoutiQ et vos données à tout moment, depuis l’application ou en nous écrivant.",
+      "sections": [
+        {
+          "title": "Depuis l’application",
+          "paragraphs": [
+            "1. Ouvrez BoutiQ et connectez-vous.",
+            "2. Allez dans Paramètres.",
+            "3. Touchez « Supprimer mon compte », puis confirmez.",
+            "La suppression est immédiate et définitive."
+          ]
+        },
+        {
+          "title": "Sans l’application",
+          "paragraphs": [
+            "Écrivez-nous depuis l’adresse e-mail ou en indiquant le numéro de téléphone de votre compte, avec l’objet « Suppression de compte ». {contact} Nous supprimons le compte dans les 7 jours et vous le confirmons."
+          ]
+        },
+        {
+          "title": "Avant de supprimer",
+          "paragraphs": [
+            "Vos commandes en cours doivent être terminées ou annulées.",
+            "Si vous êtes vendeur, retirez d’abord l’argent de votre portefeuille : il ne peut plus être versé une fois le compte supprimé."
+          ]
+        },
+        {
+          "title": "Ce qui est supprimé",
+          "paragraphs": [
+            "Votre compte, votre profil et votre photo, vos favoris, les boutiques suivies, votre panier, vos messages et vos notifications.",
+            "Si vous avez une boutique : la boutique, ses photos, ses produits, ses codes promo, ses discussions et sa page boutiq.pro."
+          ]
+        },
+        {
+          "title": "Ce qui est gardé",
+          "paragraphs": [
+            "Les ventes déjà terminées restent dans l’historique du vendeur, avec la mention « Compte supprimé » : sans votre nom, votre téléphone ni votre adresse.",
+            "Les traces des paiements et des retraits (montant, date, opérateur, numéro utilisé, référence) sont gardées aussi longtemps que la loi l’exige pour la comptabilité et la lutte contre la fraude, puis supprimées."
+          ]
+        }
+      ]
+    },
+
+    "aide": {
+      "title": "Aide et contact",
+      "description": "Questions fréquentes et contact de l’équipe BoutiQ.",
+      "intro": "Une question, un problème avec une commande ou une boutique ? Voici les réponses aux questions les plus fréquentes.",
+      "sections": [
+        {
+          "title": "Nous contacter",
+          "paragraphs": ["{contact} Nous répondons en général sous 24 heures."]
+        },
+        {
+          "title": "Comment payer une commande ?",
+          "paragraphs": [
+            "Selon votre pays, vous payez en ligne par Mobile Money au moment de commander, ou vous payez le vendeur à la livraison. Le choix s’affiche avant de valider la commande."
+          ]
+        },
+        {
+          "title": "J’ai payé mais la commande n’apparaît pas",
+          "paragraphs": [
+            "Le paiement peut prendre quelques minutes à être confirmé par votre opérateur. Ouvrez « Mes commandes » : il se met à jour tout seul. Si rien n’a changé après une heure, écrivez-nous avec la date et le montant."
+          ]
+        },
+        {
+          "title": "Ma commande ne m’a pas été livrée",
+          "paragraphs": [
+            "Écrivez d’abord au vendeur depuis la commande. Ne confirmez pas la réception tant que vous n’avez pas votre colis : tant que vous ne l’avez pas confirmée, l’argent n’est pas versé au vendeur. Sans solution, écrivez-nous."
+          ]
+        },
+        {
+          "title": "Vendeur : quand suis-je payé ?",
+          "paragraphs": [
+            "Pour une commande payée en ligne, l’argent devient disponible dans votre portefeuille dès que le client confirme la réception, moins la commission de 5 %. Vous le retirez ensuite sur votre numéro Mobile Money depuis « Mon portefeuille »."
+          ]
+        },
+        {
+          "title": "Signaler une boutique, un produit ou un message",
+          "paragraphs": ["Écrivez-nous en indiquant le nom de la boutique ou du produit, et ce qui pose problème. {contact} Nous examinons chaque signalement dans les 24 heures."]
+        },
+        {
+          "title": "Supprimer mon compte",
+          "paragraphs": ["Paramètres → Supprimer mon compte. Toutes les explications sont sur boutiq.pro/suppression-compte."]
+        }
+      ]
+    }
+  }
+}

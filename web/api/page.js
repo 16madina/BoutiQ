@@ -3,6 +3,10 @@
 // pour que WhatsApp, Facebook, etc. affichent l'aperçu : nom, description et photo de la boutique.
 // Données : fonction Supabase « store-public » (lecture seule, aucune clé ici).
 
+import { createRequire } from 'node:module';
+
+const legal = createRequire(import.meta.url)('../content/legal.json');
+
 const ROOT = 'boutiq.pro';
 const DATA = 'https://ddfnbjdsszopriydvhaf.supabase.co/functions/v1/store-public';
 const RESERVED = new Set(['www', 'app', 'api', 'admin', 'mail', 'aide', 'help', 'support']);
@@ -42,6 +46,8 @@ img{display:block;max-width:100%}
 .serif{font-family:'Fraunces',Georgia,serif}
 footer{margin:48px 0 0;padding:28px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;text-align:center}
 footer a{color:var(--ink);font-weight:600}
+footer .legal{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:12px}
+footer .legal a{color:var(--muted);font-weight:500}
 `;
 
 function layout({ title, description, image, url, body, accent = '#B87A3D', status = 200 }) {
@@ -82,7 +88,8 @@ const topBar = (right = '') => `
   ${right}
 </div></header>`;
 
-const footer = `<footer><div class="wrap">Boutique en ligne créée avec <a href="https://${ROOT}">BoutiQ</a> · Créez la vôtre gratuitement</div></footer>`;
+const legalLinks = `<nav class="legal"><a href="https://${ROOT}/confidentialite">Confidentialité</a><a href="https://${ROOT}/conditions">Conditions</a><a href="https://${ROOT}/aide">Aide</a><a href="https://${ROOT}/suppression-compte">Supprimer un compte</a></nav>`;
+const footer = `<footer><div class="wrap">Boutique en ligne créée avec <a href="https://${ROOT}">BoutiQ</a> · Créez la vôtre gratuitement${legalLinks}</div></footer>`;
 
 function storePage(store, products, url) {
   const cur = currencyFor(store.country);
@@ -180,6 +187,56 @@ document.querySelectorAll('[data-app]').forEach(function(a){a.addEventListener('
   });
 }
 
+/** Pages légales (App Store, Google Play) : même texte que dans l'application. */
+const LEGAL_PATHS = {
+  confidentialite: 'confidentialite', privacy: 'confidentialite', 'privacy-policy': 'confidentialite',
+  conditions: 'conditions', terms: 'conditions', cgu: 'conditions',
+  'suppression-compte': 'suppression-compte', 'delete-account': 'suppression-compte', 'account-deletion': 'suppression-compte',
+  aide: 'aide', support: 'aide', contact: 'aide',
+};
+
+function legalPage(id) {
+  const doc = legal.docs[id];
+  const { supportEmail, legalEntity, updated } = legal.config;
+  const contact = supportEmail
+    ? `Écrivez-nous à <a href="mailto:${esc(supportEmail)}">${esc(supportEmail)}</a>.`
+    : 'Écrivez-nous depuis l’application : Paramètres → Aide.';
+  const fill = (t) =>
+    esc(t)
+      .replace(/\{editeur\}/g, esc(legalEntity ?? 'l’équipe BoutiQ'))
+      .replace(/\{contact\}/g, contact)
+      .replace(/boutiq\.pro\/([a-z-]+)/g, (m, p) => `<a href="https://${ROOT}/${p}">${m}</a>`);
+  const body = `
+${topBar()}
+<main class="wrap doc">
+  <h1 class="serif">${esc(doc.title)}</h1>
+  <p class="upd">Dernière mise à jour : ${esc(updated)}</p>
+  <p class="lead">${fill(doc.intro)}</p>
+  ${doc.sections
+    .map((sec) => `<section><h2>${esc(sec.title)}</h2>${sec.paragraphs.map((p) => `<p>${fill(p)}</p>`).join('')}</section>`)
+    .join('')}
+</main>
+${footer.replace(' · Créez la vôtre gratuitement', '')}
+<style>
+.doc{max-width:760px;padding-top:36px}
+.doc h1{font-size:clamp(28px,5vw,40px);line-height:1.15}
+.doc .upd{margin-top:8px;color:var(--muted);font-size:14px}
+.doc .lead{margin-top:18px;font-size:17px;line-height:1.6;font-weight:500}
+.doc section{margin-top:28px}
+.doc h2{font-size:18px;margin-bottom:8px}
+.doc p{line-height:1.65;color:#3B3029}
+.doc section p+p{margin-top:8px}
+.doc a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+</style>`;
+  return layout({
+    title: `${doc.title} · BoutiQ`,
+    description: doc.description,
+    image: `https://${ROOT}/assets/icon-512.png`,
+    url: `https://${ROOT}/${id}`,
+    body,
+  });
+}
+
 function homePage() {
   const body = `
 ${topBar()}
@@ -239,9 +296,16 @@ export default async function handler(req, res) {
     return res.end();
   }
 
+  const h = host.split(':')[0].toLowerCase();
+  const onMain = h === ROOT || !h.endsWith(`.${ROOT}`);
+  const legalId = onMain ? LEGAL_PATHS[String(path).split('/').filter(Boolean)[0] ?? ''] : undefined;
+
   let page;
   let cache = 'public, s-maxage=60, stale-while-revalidate=600';
-  if (!slug) {
+  if (legalId) {
+    page = legalPage(legalId);
+    cache = 'public, s-maxage=300, stale-while-revalidate=86400';
+  } else if (!slug) {
     page = homePage();
     cache = 'public, s-maxage=3600, stale-while-revalidate=86400';
   } else {
