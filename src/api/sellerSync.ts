@@ -8,6 +8,7 @@
  *   (double appui, réseau coupé) met à jour la même ligne, sans doublon.
  * - Sans réseau, rien n'est perdu : le produit reste sur l'appareil, marqué « à envoyer ».
  */
+import { cleanZones, readZones } from '@/utils/delivery';
 import { randomUUID } from 'expo-crypto';
 
 import { syncRemoteCatalog } from '@/api/remoteCatalog';
@@ -238,6 +239,7 @@ function productRow(p: SellerProduct, storeId: string, collectionRemoteId: strin
     colors: p.colors ?? [],
     variants: variants as unknown as Json,
     delivery_note: p.deliveryNote?.trim().slice(0, 160) || null,
+    delivery_zones: cleanZones(p.deliveryZones) as unknown as Json,
   };
 }
 
@@ -342,6 +344,7 @@ type ServerProduct = {
   colors: string[];
   variants: Json;
   delivery_note: string | null;
+  delivery_zones: Json;
   created_at: string;
   product_images: { path: string; width: number; height: number; position: number }[];
 };
@@ -438,6 +441,7 @@ export async function pullSellerData(): Promise<number> {
     colors: r.colors,
     variants: (Array.isArray(r.variants) ? r.variants : []) as unknown as ProductVariant[],
     deliveryNote: r.delivery_note ?? undefined,
+    deliveryZones: readZones(r.delivery_zones),
     sync: { state: 'synced', syncedAt: new Date().toISOString() },
     createdAt: r.created_at,
   }));

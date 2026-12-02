@@ -67,6 +67,8 @@ export interface Product {
   variants?: { label: string; price: number; stock: number }[];
   /** Livraison propre au produit. */
   deliveryNote?: string;
+  /** Zones de livraison et leur prix. */
+  deliveryZones?: import('./seller').DeliveryZone[];
 }
 
 export type SortOption = 'relevance' | 'price_asc' | 'price_desc' | 'discount';

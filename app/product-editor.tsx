@@ -1,5 +1,5 @@
-import { randomUUID } from 'expo-crypto';
-import { router, useLocalSearchParams } from 'expo-router';
+import { randomUUID } from "expo-crypto";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   AlignLeft,
   Boxes,
@@ -17,46 +17,72 @@ import {
   Store as StoreIcon,
   Trash2,
   TriangleAlert,
-  Truck,
   WifiOff,
   type LucideIcon,
-} from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "lucide-react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { getCategory } from '@/api/catalog';
-import { assistantEnabled, suggestFromPhoto, type ProductSuggestion } from '@/api/productAssistant';
-import { deleteProductEverywhere, syncProduct } from '@/api/sellerSync';
-import { CircleIconButton } from '@/components/CircleIconButton';
-import { DiscountBadge } from '@/components/DiscountBadge';
-import { PrimaryButton } from '@/components/PrimaryButton';
-import { ColorsField, SizesField, StockStepper, VariantsField } from '@/components/seller/ProductDetailsFields';
-import { FormField, SelectField } from '@/components/seller/FormField';
-import { ProductPhotosEditor } from '@/components/seller/ProductPhotosEditor';
-import { ProductPreview } from '@/components/seller/ProductPreview';
-import { SheetAction, StoreSheet } from '@/components/storefront/StoreSheet';
-import { CATEGORIES } from '@/data/demo';
-import { usePicker, usePickerResult } from '@/store/usePicker';
-import { useSeller } from '@/store/useSeller';
-import { colors, fonts, radii, shadows, spacing } from '@/theme';
-import type { CategoryId } from '@/types';
-import type { ProductForm, ProductStatus, SellerStore } from '@/types/seller';
-import { discountPercent, formatFCFA } from '@/utils/format';
-import { haptics } from '@/utils/haptics';
-import { currencyLabel, groupDigits, missingSummary, suggestCategory, toNumber, validateProduct } from '@/utils/productForm';
-import { categoryIcon } from '@/utils/storeDefaults';
+import { getCategory } from "@/api/catalog";
+import {
+  assistantEnabled,
+  suggestFromPhoto,
+  type ProductSuggestion,
+} from "@/api/productAssistant";
+import { deleteProductEverywhere, syncProduct } from "@/api/sellerSync";
+import { CircleIconButton } from "@/components/CircleIconButton";
+import { DiscountBadge } from "@/components/DiscountBadge";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import {
+  ColorsField,
+  SizesField,
+  StockStepper,
+  VariantsField,
+} from "@/components/seller/ProductDetailsFields";
+import { FormField, SelectField } from "@/components/seller/FormField";
+import { ProductPhotosEditor } from "@/components/seller/ProductPhotosEditor";
+import { ProductPreview } from "@/components/seller/ProductPreview";
+import { SheetAction, StoreSheet } from "@/components/storefront/StoreSheet";
+import { CATEGORIES } from "@/data/demo";
+import { DeliveryZonesEditor } from "@/components/seller/DeliveryZonesEditor";
+import { usePicker, usePickerResult } from "@/store/usePicker";
+import { countryCode } from "@/utils/delivery";
+import { useSeller } from "@/store/useSeller";
+import { colors, fonts, radii, shadows, spacing } from "@/theme";
+import type { CategoryId } from "@/types";
+import type { ProductForm, ProductStatus, SellerStore } from "@/types/seller";
+import { discountPercent, formatFCFA } from "@/utils/format";
+import { haptics } from "@/utils/haptics";
+import {
+  currencyLabel,
+  groupDigits,
+  missingSummary,
+  suggestCategory,
+  toNumber,
+  validateProduct,
+} from "@/utils/productForm";
+import { categoryIcon } from "@/utils/storeDefaults";
 
 const emptyForm = (store: SellerStore): ProductForm => ({
   id: randomUUID(),
-  name: '',
-  description: '',
+  name: "",
+  description: "",
   price: 0,
   categoryId: store.categoryId,
   photos: [],
   stock: 1,
-  status: 'draft',
+  status: "draft",
   sizes: [],
   colors: [],
   variants: [],
@@ -72,11 +98,27 @@ function discounted(base: number, pct: number): number {
 }
 
 /** Rubriques de la fiche qui s'ouvrent et se referment. */
-type SectionId = 'discount' | 'stock' | 'sizes' | 'colors' | 'variants' | 'description' | 'collection' | 'delivery';
+type SectionId =
+  | "discount"
+  | "stock"
+  | "sizes"
+  | "colors"
+  | "variants"
+  | "description"
+  | "collection"
+  | "delivery";
 
-const hasContent = (f: ProductForm) => f.photos.length > 0 || f.name.trim().length > 0 || f.price > 0;
+const hasContent = (f: ProductForm) =>
+  f.photos.length > 0 || f.name.trim().length > 0 || f.price > 0;
 
-type Result = { kind: 'published' | 'saved' } | { kind: 'local'; message: string; status: ProductStatus; justPublished: boolean };
+type Result =
+  | { kind: "published" | "saved" }
+  | {
+      kind: "local";
+      message: string;
+      status: ProductStatus;
+      justPublished: boolean;
+    };
 
 /** « Ajouter un produit » / « Modifier le produit » : simple d'abord, détails ensuite. */
 export default function ProductEditorScreen() {
@@ -88,7 +130,9 @@ export default function ProductEditorScreen() {
 function ProductEditor({ store }: { store: SellerStore }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const insets = useSafeAreaInsets();
-  const existing = useSeller((s) => (id ? s.products.find((p) => p.id === id) : undefined));
+  const existing = useSeller((s) =>
+    id ? s.products.find((p) => p.id === id) : undefined,
+  );
   const saveProduct = useSeller((s) => s.saveProduct);
   const setProductDraft = useSeller((s) => s.setProductDraft);
   const openPicker = usePicker((s) => s.open);
@@ -102,12 +146,21 @@ function ProductEditor({ store }: { store: SellerStore }) {
     }
     return useSeller.getState().productDraft ?? emptyForm(store);
   });
-  const [resumed, setResumed] = useState(() => isNew && !!useSeller.getState().productDraft && hasContent(useSeller.getState().productDraft!));
-  const [categoryTouched, setCategoryTouched] = useState(!isNew || form.categoryId !== store.categoryId);
+  const [resumed, setResumed] = useState(
+    () =>
+      isNew &&
+      !!useSeller.getState().productDraft &&
+      hasContent(useSeller.getState().productDraft!),
+  );
+  const [categoryTouched, setCategoryTouched] = useState(
+    !isNew || form.categoryId !== store.categoryId,
+  );
   // Rubriques ouvertes (rabais, quantité, tailles, couleurs…) et rabais choisi en %.
   const [open, setOpen] = useState<Partial<Record<SectionId, boolean>>>({});
-  const [pct, setPct] = useState(() => discountPercent(form.price, form.oldPrice || undefined) ?? 0);
-  const [customPct, setCustomPct] = useState('');
+  const [pct, setPct] = useState(
+    () => discountPercent(form.price, form.oldPrice || undefined) ?? 0,
+  );
+  const [customPct, setCustomPct] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -115,15 +168,23 @@ function ProductEditor({ store }: { store: SellerStore }) {
   const [preview, setPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [assistInfo, setAssistInfo] = useState(false);
-  const [assist, setAssist] = useState<{ loading: boolean; suggestion?: ProductSuggestion; error?: string } | null>(null);
+  const [assist, setAssist] = useState<{
+    loading: boolean;
+    suggestion?: ProductSuggestion;
+    error?: string;
+  } | null>(null);
 
-  const set = (patch: Partial<ProductForm>) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<ProductForm>) =>
+    setForm((f) => ({ ...f, ...patch }));
   const currency = currencyLabel(store.country);
   const errors = useMemo(() => validateProduct(form), [form]);
   const valid = Object.keys(errors).length === 0;
   const err = (k: keyof typeof errors) => (showErrors ? errors[k] : null);
   // Prix normal (avant rabais) : c'est lui que le vendeur saisit ; le prix réduit est calculé.
-  const basePrice = pct > 0 && form.oldPrice && form.oldPrice > form.price ? form.oldPrice : form.price;
+  const basePrice =
+    pct > 0 && form.oldPrice && form.oldPrice > form.price
+      ? form.oldPrice
+      : form.price;
   const toggle = (id: SectionId) => {
     haptics.selection();
     setOpen((o) => ({ ...o, [id]: !o[id] }));
@@ -139,34 +200,42 @@ function ProductEditor({ store }: { store: SellerStore }) {
     setPct(value);
     set({ price: reduced, oldPrice: base });
   };
-  const collectionName = store.collections.find((c) => c.id === form.collectionId)?.name;
+  const collectionName = store.collections.find(
+    (c) => c.id === form.collectionId,
+  )?.name;
   const hasVariants = (form.variants?.length ?? 0) > 0;
   const variantStock = form.variants?.reduce((n, v) => n + v.stock, 0) ?? 0;
 
-  usePickerResult('collection', (v) => set({ collectionId: store.collections.find((c) => c.name === v)?.id }));
+  usePickerResult("collection", (v) =>
+    set({ collectionId: store.collections.find((c) => c.name === v)?.id }),
+  );
 
   // Catégorie proposée d'après le nom, tant que le vendeur n'en a pas choisi une.
   useEffect(() => {
     if (categoryTouched) return;
     const suggested = suggestCategory(form.name, store.categoryId);
-    if (suggested !== form.categoryId) setForm((f) => ({ ...f, categoryId: suggested }));
+    if (suggested !== form.categoryId)
+      setForm((f) => ({ ...f, categoryId: suggested }));
   }, [form.name, form.categoryId, categoryTouched, store.categoryId]);
 
   // Sauvegarde automatique du brouillon (nouveau produit uniquement).
   useEffect(() => {
     if (!isNew || result) return;
-    const t = setTimeout(() => setProductDraft(hasContent(form) ? form : null), 400);
+    const t = setTimeout(
+      () => setProductDraft(hasContent(form) ? form : null),
+      400,
+    );
     return () => clearTimeout(t);
   }, [form, isNew, result, setProductDraft]);
 
   const submit = async (status: ProductStatus) => {
     if (busyRef.current) return; // pas de double publication
-    if (status === 'published' && !valid) {
+    if (status === "published" && !valid) {
       setShowErrors(true);
       haptics.medium();
       return;
     }
-    if (status !== 'published' && !hasContent(form)) {
+    if (status !== "published" && !hasContent(form)) {
       setProductDraft(null);
       router.back();
       return;
@@ -175,18 +244,31 @@ function ProductEditor({ store }: { store: SellerStore }) {
     setBusy(true);
     const stock = hasVariants ? variantStock : form.stock;
     // 1. Toujours gardé sur l'appareil (même identifiant : une nouvelle tentative met à jour le même produit).
-    saveProduct({ ...form, name: form.name.trim(), stock, oldPrice: form.oldPrice && form.oldPrice > form.price ? form.oldPrice : undefined, status });
+    saveProduct({
+      ...form,
+      name: form.name.trim(),
+      stock,
+      oldPrice:
+        form.oldPrice && form.oldPrice > form.price ? form.oldPrice : undefined,
+      status,
+    });
     if (isNew) setProductDraft(null);
     // 2. Enregistrement en ligne.
     // « En ligne ! » seulement quand le produit vient d'être mis en vente.
-    const justPublished = status === 'published' && existing?.status !== 'published';
+    const justPublished =
+      status === "published" && existing?.status !== "published";
     try {
       await syncProduct(form.id);
       haptics.success();
-      setResult({ kind: justPublished ? 'published' : 'saved' });
+      setResult({ kind: justPublished ? "published" : "saved" });
     } catch (e) {
       haptics.medium();
-      setResult({ kind: 'local', status, message: (e as Error).message, justPublished });
+      setResult({
+        kind: "local",
+        status,
+        message: (e as Error).message,
+        justPublished,
+      });
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -194,13 +276,13 @@ function ProductEditor({ store }: { store: SellerStore }) {
   };
 
   const retry = async () => {
-    if (busyRef.current || result?.kind !== 'local') return;
+    if (busyRef.current || result?.kind !== "local") return;
     busyRef.current = true;
     setBusy(true);
     try {
       await syncProduct(form.id);
       haptics.success();
-      setResult({ kind: result.justPublished ? 'published' : 'saved' });
+      setResult({ kind: result.justPublished ? "published" : "saved" });
     } catch (e) {
       setResult({ ...result, message: (e as Error).message });
     } finally {
@@ -216,15 +298,29 @@ function ProductEditor({ store }: { store: SellerStore }) {
     }
     setAssist({ loading: true });
     try {
-      setAssist({ loading: false, suggestion: await suggestFromPhoto(form.photos[0]) });
+      setAssist({
+        loading: false,
+        suggestion: await suggestFromPhoto(form.photos[0]),
+      });
     } catch {
-      setAssist({ loading: false, error: 'L’assistant ne répond pas. Remplissez les champs vous-même, c’est rapide.' });
+      setAssist({
+        loading: false,
+        error:
+          "L’assistant ne répond pas. Remplissez les champs vous-même, c’est rapide.",
+      });
     }
   };
 
   const status = existing?.status;
-  const primaryLabel = busy ? 'Publication…' : isNew || status === 'draft' ? 'Publier mon produit' : status === 'hidden' ? 'Enregistrer (reste masqué)' : 'Enregistrer les modifications';
-  const primaryStatus: ProductStatus = isNew || status === 'draft' ? 'published' : (status ?? 'published');
+  const primaryLabel = busy
+    ? "Publication…"
+    : isNew || status === "draft"
+      ? "Publier mon produit"
+      : status === "hidden"
+        ? "Enregistrer (reste masqué)"
+        : "Enregistrer les modifications";
+  const primaryStatus: ProductStatus =
+    isNew || status === "draft" ? "published" : (status ?? "published");
 
   if (result) {
     return (
@@ -239,7 +335,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
           setShowErrors(false);
           setOpen({});
           setPct(0);
-          setCustomPct('');
+          setCustomPct("");
           setAssist(null);
           setResult(null);
           if (id) router.setParams({ id: undefined });
@@ -249,24 +345,44 @@ function ProductEditor({ store }: { store: SellerStore }) {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
-        <CircleIconButton size={40} onPress={() => router.back()} accessibilityLabel="Fermer">
+        <CircleIconButton
+          size={40}
+          onPress={() => router.back()}
+          accessibilityLabel="Fermer"
+        >
           <Text style={styles.close}>✕</Text>
         </CircleIconButton>
         <Text style={styles.title} numberOfLines={1}>
-          {isNew ? 'Ajouter un produit' : 'Modifier le produit'}
+          {isNew ? "Ajouter un produit" : "Modifier le produit"}
         </Text>
-        <CircleIconButton size={40} onPress={() => setPreview(true)} accessibilityLabel="Aperçu du produit">
+        <CircleIconButton
+          size={40}
+          onPress={() => setPreview(true)}
+          accessibilityLabel="Aperçu du produit"
+        >
           <Eye size={19} color={colors.text} strokeWidth={1.8} />
         </CircleIconButton>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 170 + insets.bottom }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 170 + insets.bottom },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         {resumed && (
           <Animated.View entering={FadeIn} style={styles.resumed}>
             <RotateCcw size={16} color={colors.cognac} strokeWidth={2} />
-            <Text style={styles.resumedText}>Nous avons gardé votre saisie.</Text>
+            <Text style={styles.resumedText}>
+              Nous avons gardé votre saisie.
+            </Text>
             <Text
               style={styles.link}
               onPress={() => {
@@ -284,18 +400,35 @@ function ProductEditor({ store }: { store: SellerStore }) {
 
         {/* 1. Photos */}
         <Step n={1} title="Photos" required>
-          <ProductPhotosEditor value={form.photos} onChange={(photos) => set({ photos })} error={err('photos')} />
+          <ProductPhotosEditor
+            value={form.photos}
+            onChange={(photos) => set({ photos })}
+            error={err("photos")}
+          />
           {form.photos.length > 0 && (
-            <Pressable onPress={runAssistant} style={styles.assist} accessibilityRole="button">
+            <Pressable
+              onPress={runAssistant}
+              style={styles.assist}
+              accessibilityRole="button"
+            >
               <Sparkles size={18} color={colors.caramel} strokeWidth={1.9} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.assistTitle}>Remplir avec l’IA</Text>
-                <Text style={styles.assistSub}>Propose un nom, une catégorie et une description. Vous gardez la main.</Text>
+                <Text style={styles.assistSub}>
+                  Propose un nom, une catégorie et une description. Vous gardez
+                  la main.
+                </Text>
               </View>
-              {assist?.loading ? <ActivityIndicator color={colors.caramel} /> : !assistantEnabled ? <Text style={styles.soon}>Bientôt</Text> : null}
+              {assist?.loading ? (
+                <ActivityIndicator color={colors.caramel} />
+              ) : !assistantEnabled ? (
+                <Text style={styles.soon}>Bientôt</Text>
+              ) : null}
             </Pressable>
           )}
-          {assist?.error ? <Text style={styles.error}>{assist.error}</Text> : null}
+          {assist?.error ? (
+            <Text style={styles.error}>{assist.error}</Text>
+          ) : null}
           {assist?.suggestion && (
             <Suggestions
               suggestion={assist.suggestion}
@@ -315,21 +448,29 @@ function ProductEditor({ store }: { store: SellerStore }) {
 
         {/* 2. Nom et prix */}
         <Step n={2} title="Nom et prix" required>
-          <FormField label="Nom du produit" required value={form.name} onChangeText={(name) => set({ name })} placeholder="Ex. Robe wax longue" maxLength={60} error={err('name')} />
           <FormField
-            label={pct > 0 ? 'Prix normal (avant rabais)' : 'Prix'}
+            label="Nom du produit"
+            required
+            value={form.name}
+            onChangeText={(name) => set({ name })}
+            placeholder="Ex. Robe wax longue"
+            maxLength={60}
+            error={err("name")}
+          />
+          <FormField
+            label={pct > 0 ? "Prix normal (avant rabais)" : "Prix"}
             required
             value={groupDigits(basePrice)}
             onChangeText={(t) => applyDiscount(pct, toNumber(t))}
             keyboardType="number-pad"
             placeholder="0"
             suffix={<Text style={styles.currency}>{currency}</Text>}
-            error={err('price')}
+            error={err("price")}
             hint={
               pct > 0 && form.oldPrice
                 ? `Avec le rabais de ${pct} %, vos clients paient ${groupDigits(form.price)} ${currency}.`
                 : hasVariants
-                  ? 'Prix affiché par défaut ; chaque variante peut avoir le sien.'
+                  ? "Prix affiché par défaut ; chaque variante peut avoir le sien."
                   : undefined
             }
           />
@@ -337,7 +478,11 @@ function ProductEditor({ store }: { store: SellerStore }) {
 
         {/* 3. Catégorie */}
         <Step n={3} title="Catégorie">
-          <Text style={styles.hint}>{categoryTouched ? 'Touchez pour changer.' : 'Proposée d’après le nom de votre produit. Touchez pour changer.'}</Text>
+          <Text style={styles.hint}>
+            {categoryTouched
+              ? "Touchez pour changer."
+              : "Proposée d’après le nom de votre produit. Touchez pour changer."}
+          </Text>
           <View style={styles.categories}>
             {CATEGORIES.map((c) => {
               const active = c.id === form.categoryId;
@@ -354,34 +499,79 @@ function ProductEditor({ store }: { store: SellerStore }) {
                   accessibilityRole="radio"
                   accessibilityState={{ selected: active }}
                 >
-                  <Icon size={18} color={active ? colors.white : colors.cognac} strokeWidth={1.8} />
-                  <Text style={[styles.categoryText, active && { color: colors.white }]}>{c.name}</Text>
+                  <Icon
+                    size={18}
+                    color={active ? colors.white : colors.cognac}
+                    strokeWidth={1.8}
+                  />
+                  <Text
+                    style={[
+                      styles.categoryText,
+                      active && { color: colors.white },
+                    ]}
+                  >
+                    {c.name}
+                  </Text>
                 </Pressable>
               );
             })}
           </View>
         </Step>
 
+        {/* 4. Livraison : zones (pays, ville) et prix */}
+        <Step n={4} title="Livraison">
+          <DeliveryZonesEditor
+            zones={form.deliveryZones ?? []}
+            onChange={(deliveryZones) => set({ deliveryZones })}
+            defaultCountry={countryCode(store.country) ?? "CI"}
+          />
+          <FormField
+            label="Précisions"
+            optional
+            value={form.deliveryNote ?? ""}
+            onChangeText={(t) => set({ deliveryNote: t.slice(0, 160) })}
+            placeholder="Ex. Livré sous 48 h. Retrait possible en boutique."
+            hint="Délai, jours de livraison, retrait sur place…"
+          />
+        </Step>
+
         {/* Détails : chaque rubrique s'ouvre d'un toucher */}
         <View style={styles.more}>
           <View style={styles.moreHeader}>
             <Text style={styles.moreTitle}>Détails du produit</Text>
-            <Text style={styles.hint}>Facultatif. Touchez une ligne pour l’ouvrir.</Text>
+            <Text style={styles.hint}>
+              Facultatif. Touchez une ligne pour l’ouvrir.
+            </Text>
           </View>
 
           <Fold
             icon={Percent}
             title="Rabais"
-            value={pct > 0 && form.oldPrice ? `−${pct} % · ${groupDigits(form.price)} ${currency}` : 'Aucun'}
+            value={
+              pct > 0 && form.oldPrice
+                ? `−${pct} % · ${groupDigits(form.price)} ${currency}`
+                : "Aucun"
+            }
             highlight={pct > 0 && !!form.oldPrice}
             open={!!open.discount}
-            onToggle={() => toggle('discount')}
+            onToggle={() => toggle("discount")}
           >
-            <Text style={styles.hint}>Choisissez un pourcentage : le nouveau prix est calculé tout seul.</Text>
+            <Text style={styles.hint}>
+              Choisissez un pourcentage : le nouveau prix est calculé tout seul.
+            </Text>
             <View style={styles.categories}>
-              <Pill label="Aucun" active={pct === 0} onPress={() => applyDiscount(0)} />
+              <Pill
+                label="Aucun"
+                active={pct === 0}
+                onPress={() => applyDiscount(0)}
+              />
               {DISCOUNTS.map((n) => (
-                <Pill key={n} label={`${n} %`} active={pct === n} onPress={() => applyDiscount(n)} />
+                <Pill
+                  key={n}
+                  label={`${n} %`}
+                  active={pct === n}
+                  onPress={() => applyDiscount(n)}
+                />
               ))}
             </View>
             <FormField
@@ -389,7 +579,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
               optional
               value={customPct}
               onChangeText={(t) => {
-                const digits = t.replace(/\D/g, '').slice(0, 2);
+                const digits = t.replace(/\D/g, "").slice(0, 2);
                 setCustomPct(digits);
                 if (digits) applyDiscount(Number(digits));
               }}
@@ -398,65 +588,134 @@ function ProductEditor({ store }: { store: SellerStore }) {
               suffix={<Text style={styles.currency}>%</Text>}
             />
             {basePrice <= 0 ? (
-              <Text style={styles.hint}>Indiquez d’abord le prix du produit, plus haut.</Text>
+              <Text style={styles.hint}>
+                Indiquez d’abord le prix du produit, plus haut.
+              </Text>
             ) : pct > 0 && form.oldPrice ? (
               <View style={styles.discountBox}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.discountOld}>{formatFCFA(form.oldPrice).replace('FCFA', currency)}</Text>
-                  <Text style={styles.discountNew}>{formatFCFA(form.price).replace('FCFA', currency)}</Text>
-                  <Text style={styles.hint}>Votre client économise {groupDigits(form.oldPrice - form.price)} {currency}.</Text>
+                  <Text style={styles.discountOld}>
+                    {formatFCFA(form.oldPrice).replace("FCFA", currency)}
+                  </Text>
+                  <Text style={styles.discountNew}>
+                    {formatFCFA(form.price).replace("FCFA", currency)}
+                  </Text>
+                  <Text style={styles.hint}>
+                    Votre client économise{" "}
+                    {groupDigits(form.oldPrice - form.price)} {currency}.
+                  </Text>
                 </View>
                 <DiscountBadge percent={pct} size="md" />
               </View>
             ) : null}
-            {hasVariants && pct > 0 ? <Text style={styles.hint}>Le rabais s’applique au prix principal. Les variantes gardent leur propre prix.</Text> : null}
+            {hasVariants && pct > 0 ? (
+              <Text style={styles.hint}>
+                Le rabais s’applique au prix principal. Les variantes gardent
+                leur propre prix.
+              </Text>
+            ) : null}
           </Fold>
 
           <Fold
             icon={Boxes}
             title="Quantité disponible"
-            value={(hasVariants ? variantStock : form.stock) === 0 ? 'Épuisé' : `${hasVariants ? variantStock : form.stock} en stock`}
+            value={
+              (hasVariants ? variantStock : form.stock) === 0
+                ? "Épuisé"
+                : `${hasVariants ? variantStock : form.stock} en stock`
+            }
             open={!!open.stock}
-            onToggle={() => toggle('stock')}
+            onToggle={() => toggle("stock")}
           >
-            {hasVariants ? <Text style={styles.hint}>Calculée à partir des variantes : {variantStock}</Text> : form.stock === 0 ? <Text style={styles.hint}>Le produit sera affiché « Épuisé ».</Text> : null}
+            {hasVariants ? (
+              <Text style={styles.hint}>
+                Calculée à partir des variantes : {variantStock}
+              </Text>
+            ) : form.stock === 0 ? (
+              <Text style={styles.hint}>
+                Le produit sera affiché « Épuisé ».
+              </Text>
+            ) : null}
             <View style={styles.stockRow}>
-              <StockStepper value={hasVariants ? variantStock : form.stock} onChange={(stock) => set({ stock })} disabled={hasVariants} />
+              <StockStepper
+                value={hasVariants ? variantStock : form.stock}
+                onChange={(stock) => set({ stock })}
+                disabled={hasVariants}
+              />
               {!hasVariants && (
                 <Pressable
                   onPress={() => {
                     haptics.selection();
                     set({ stock: form.stock === 0 ? 1 : 0 });
                   }}
-                  style={[styles.soldOutBtn, form.stock === 0 && styles.soldOutOn]}
+                  style={[
+                    styles.soldOutBtn,
+                    form.stock === 0 && styles.soldOutOn,
+                  ]}
                   accessibilityRole="switch"
                   accessibilityState={{ checked: form.stock === 0 }}
                 >
-                  <Text style={[styles.soldOutText, form.stock === 0 && { color: colors.white }]}>Épuisé</Text>
+                  <Text
+                    style={[
+                      styles.soldOutText,
+                      form.stock === 0 && { color: colors.white },
+                    ]}
+                  >
+                    Épuisé
+                  </Text>
                 </Pressable>
               )}
             </View>
           </Fold>
 
-          <Fold icon={Ruler} title="Tailles" value={form.sizes?.length ? form.sizes.join(', ') : 'Aucune'} highlight={!!form.sizes?.length} open={!!open.sizes} onToggle={() => toggle('sizes')}>
-            <Text style={styles.hint}>Touchez les tailles disponibles. Vos clients choisiront la leur.</Text>
-            <SizesField value={form.sizes ?? []} onChange={(sizes) => set({ sizes })} />
+          <Fold
+            icon={Ruler}
+            title="Tailles"
+            value={form.sizes?.length ? form.sizes.join(", ") : "Aucune"}
+            highlight={!!form.sizes?.length}
+            open={!!open.sizes}
+            onToggle={() => toggle("sizes")}
+          >
+            <Text style={styles.hint}>
+              Touchez les tailles disponibles. Vos clients choisiront la leur.
+            </Text>
+            <SizesField
+              value={form.sizes ?? []}
+              onChange={(sizes) => set({ sizes })}
+            />
           </Fold>
 
-          <Fold icon={Palette} title="Couleurs" value={form.colors?.length ? form.colors.join(', ') : 'Aucune'} highlight={!!form.colors?.length} open={!!open.colors} onToggle={() => toggle('colors')}>
+          <Fold
+            icon={Palette}
+            title="Couleurs"
+            value={form.colors?.length ? form.colors.join(", ") : "Aucune"}
+            highlight={!!form.colors?.length}
+            open={!!open.colors}
+            onToggle={() => toggle("colors")}
+          >
             <Text style={styles.hint}>Touchez les couleurs disponibles.</Text>
-            <ColorsField value={form.colors ?? []} onChange={(colors) => set({ colors })} />
+            <ColorsField
+              value={form.colors ?? []}
+              onChange={(colors) => set({ colors })}
+            />
           </Fold>
 
           <Fold
             icon={Layers}
             title="Variantes et prix"
-            value={hasVariants ? `${form.variants!.length} variante${form.variants!.length > 1 ? 's' : ''}` : 'Aucune'}
+            value={
+              hasVariants
+                ? `${form.variants!.length} variante${form.variants!.length > 1 ? "s" : ""}`
+                : "Aucune"
+            }
             highlight={hasVariants}
             open={!!open.variants || (showErrors && !!errors.variants)}
-            onToggle={() => toggle('variants')}
+            onToggle={() => toggle("variants")}
           >
-            <Text style={styles.hint}>Si le prix ou le stock change selon la taille, la couleur ou le format.</Text>
+            <Text style={styles.hint}>
+              Si le prix ou le stock change selon la taille, la couleur ou le
+              format.
+            </Text>
             <VariantsField
               value={form.variants ?? []}
               onChange={(variants) => set({ variants })}
@@ -464,17 +723,18 @@ function ProductEditor({ store }: { store: SellerStore }) {
               sizes={form.sizes ?? []}
               colorsList={form.colors ?? []}
               currency={currency}
-              error={err('variants')}
+              error={err("variants")}
             />
           </Fold>
 
           <Fold
             icon={AlignLeft}
             title="Description"
-            value={form.description.trim() ? form.description.trim() : 'Aucune'}
+            value={form.description.trim() ? form.description.trim() : "Aucune"}
             highlight={!!form.description.trim()}
             open={!!open.description}
-            onToggle={() => toggle('description')}
+            onToggle={() => toggle("description")}
+            last={store.collections.length === 0}
           >
             <FormField
               label="Description"
@@ -487,63 +747,84 @@ function ProductEditor({ store }: { store: SellerStore }) {
           </Fold>
 
           {store.collections.length > 0 && (
-            <Fold icon={LayoutList} title="Collection" value={collectionName ?? 'Aucune'} highlight={!!collectionName} open={!!open.collection} onToggle={() => toggle('collection')}>
+            <Fold
+              icon={LayoutList}
+              title="Collection"
+              value={collectionName ?? "Aucune"}
+              highlight={!!collectionName}
+              open={!!open.collection}
+              onToggle={() => toggle("collection")}
+              last
+            >
               <SelectField
                 label="Collection"
                 optional
                 value={collectionName}
                 placeholder="Aucune"
-                onPress={() => openPicker('collection', collectionName, store.collections.map((c) => c.name))}
+                onPress={() =>
+                  openPicker(
+                    "collection",
+                    collectionName,
+                    store.collections.map((c) => c.name),
+                  )
+                }
               />
             </Fold>
           )}
-
-          <Fold
-            icon={Truck}
-            title="Livraison de ce produit"
-            value={form.deliveryNote?.trim() ? form.deliveryNote.trim() : 'Comme le reste de la boutique'}
-            highlight={!!form.deliveryNote?.trim()}
-            open={!!open.delivery}
-            onToggle={() => toggle('delivery')}
-            last
-          >
-            <FormField
-              label="Livraison de ce produit"
-              optional
-              value={form.deliveryNote ?? ''}
-              onChangeText={(t) => set({ deliveryNote: t.slice(0, 160) })}
-              placeholder="Ex. Livré sous 48 h à Abidjan, 2 000 FCFA"
-              hint="Seulement si elle diffère de la livraison habituelle de votre boutique."
-            />
-          </Fold>
         </View>
 
         {!isNew && <DeleteRow onPress={() => setConfirmDelete(true)} />}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+      <View
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}
+      >
         {showErrors && !valid ? (
           <View style={styles.missing}>
             <TriangleAlert size={16} color={colors.promo} strokeWidth={2} />
-            <Text style={styles.missingText}>Il manque : {missingSummary(errors)}</Text>
+            <Text style={styles.missingText}>
+              Il manque : {missingSummary(errors)}
+            </Text>
           </View>
-        ) : store.status !== 'verified' && primaryStatus === 'published' ? (
-          <Text style={styles.footNote}>Visible dans votre boutique. Les ventes s’activeront après la vérification.</Text>
+        ) : store.status !== "verified" && primaryStatus === "published" ? (
+          <Text style={styles.footNote}>
+            Visible dans votre boutique. Les ventes s’activeront après la
+            vérification.
+          </Text>
         ) : null}
-        <PrimaryButton label={primaryLabel} onPress={() => submit(primaryStatus)} disabled={busy} variant="caramel" style={styles.primary} />
-        {(isNew || status === 'draft') && (
-          <Text style={[styles.secondary, busy && { opacity: 0.4 }]} onPress={busy ? undefined : () => submit('draft')} accessibilityRole="button">
+        <PrimaryButton
+          label={primaryLabel}
+          onPress={() => submit(primaryStatus)}
+          disabled={busy}
+          variant="caramel"
+          style={styles.primary}
+        />
+        {(isNew || status === "draft") && (
+          <Text
+            style={[styles.secondary, busy && { opacity: 0.4 }]}
+            onPress={busy ? undefined : () => submit("draft")}
+            accessibilityRole="button"
+          >
             Enregistrer en brouillon
           </Text>
         )}
-        {status === 'hidden' && (
-          <Text style={[styles.secondary, busy && { opacity: 0.4 }]} onPress={busy ? undefined : () => submit('published')} accessibilityRole="button">
+        {status === "hidden" && (
+          <Text
+            style={[styles.secondary, busy && { opacity: 0.4 }]}
+            onPress={busy ? undefined : () => submit("published")}
+            accessibilityRole="button"
+          >
             Remettre en vente
           </Text>
         )}
       </View>
 
-      <ProductPreview visible={preview} form={form} store={store} onClose={() => setPreview(false)} />
+      <ProductPreview
+        visible={preview}
+        form={form}
+        store={store}
+        onClose={() => setPreview(false)}
+      />
 
       <StoreSheet
         visible={assistInfo}
@@ -551,10 +832,21 @@ function ProductEditor({ store }: { store: SellerStore }) {
         subtitle="Bientôt disponible. À partir de votre photo, BoutiQ proposera un nom, une catégorie et une description. Vous pourrez tout modifier ou refuser. Le prix, la marque et la composition ne sont jamais inventés."
         onClose={() => setAssistInfo(false)}
       >
-        <SheetAction icon={<CircleCheck size={20} color={colors.cognac} strokeWidth={1.9} />} label="J’ai compris" onPress={() => setAssistInfo(false)} />
+        <SheetAction
+          icon={
+            <CircleCheck size={20} color={colors.cognac} strokeWidth={1.9} />
+          }
+          label="J’ai compris"
+          onPress={() => setAssistInfo(false)}
+        />
       </StoreSheet>
 
-      <StoreSheet visible={confirmDelete} title="Supprimer ce produit ?" subtitle="Il sera retiré de votre boutique et de BoutiQ. Cette action est définitive." onClose={() => setConfirmDelete(false)}>
+      <StoreSheet
+        visible={confirmDelete}
+        title="Supprimer ce produit ?"
+        subtitle="Il sera retiré de votre boutique et de BoutiQ. Cette action est définitive."
+        onClose={() => setConfirmDelete(false)}
+      >
         <SheetAction
           icon={<Trash2 size={18} color={colors.white} strokeWidth={2} />}
           tint={colors.promo}
@@ -565,11 +857,20 @@ function ProductEditor({ store }: { store: SellerStore }) {
               await deleteProductEverywhere(form.id);
               router.back();
             } catch (e) {
-              setResult({ kind: 'local', status: form.status, message: (e as Error).message, justPublished: false });
+              setResult({
+                kind: "local",
+                status: form.status,
+                message: (e as Error).message,
+                justPublished: false,
+              });
             }
           }}
         />
-        <SheetAction icon={<RotateCcw size={18} color={colors.cognac} strokeWidth={1.9} />} label="Annuler" onPress={() => setConfirmDelete(false)} />
+        <SheetAction
+          icon={<RotateCcw size={18} color={colors.cognac} strokeWidth={1.9} />}
+          label="Annuler"
+          onPress={() => setConfirmDelete(false)}
+        />
       </StoreSheet>
     </KeyboardAvoidingView>
   );
@@ -577,7 +878,17 @@ function ProductEditor({ store }: { store: SellerStore }) {
 
 /* --------------------------------------------------------------- Morceaux */
 
-function Step({ n, title, required, children }: { n: number; title: string; required?: boolean; children: ReactNode }) {
+function Step({
+  n,
+  title,
+  required,
+  children,
+}: {
+  n: number;
+  title: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
   return (
     <View style={styles.step}>
       <View style={styles.stepHead}>
@@ -626,16 +937,25 @@ function Fold({
         </View>
         <View style={{ flex: 1, gap: 1 }}>
           <Text style={styles.detailTitle}>{title}</Text>
-          <Text style={[styles.foldValue, highlight && { color: colors.cognac, fontFamily: fonts.semibold }]} numberOfLines={1}>
+          <Text
+            style={[
+              styles.foldValue,
+              highlight && { color: colors.cognac, fontFamily: fonts.semibold },
+            ]}
+            numberOfLines={1}
+          >
             {value}
           </Text>
         </View>
-        <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}>
+        <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}>
           <ChevronDown size={20} color={colors.text} strokeWidth={1.8} />
         </View>
       </Pressable>
       {open && (
-        <Animated.View entering={FadeInDown.duration(220)} style={styles.foldBody}>
+        <Animated.View
+          entering={FadeInDown.duration(220)}
+          style={styles.foldBody}
+        >
           {children}
         </Animated.View>
       )}
@@ -643,7 +963,15 @@ function Fold({
   );
 }
 
-function Pill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+function Pill({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       onPress={() => {
@@ -654,26 +982,61 @@ function Pill({ label, active, onPress }: { label: string; active: boolean; onPr
       accessibilityRole="radio"
       accessibilityState={{ selected: active }}
     >
-      <Text style={[styles.categoryText, active && { color: colors.white }]}>{label}</Text>
+      <Text style={[styles.categoryText, active && { color: colors.white }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 function DeleteRow({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={styles.deleteRow} accessibilityRole="button">
+    <Pressable
+      onPress={onPress}
+      style={styles.deleteRow}
+      accessibilityRole="button"
+    >
       <Trash2 size={18} color={colors.promo} strokeWidth={1.8} />
       <Text style={styles.deleteText}>Supprimer ce produit</Text>
     </Pressable>
   );
 }
 
-function Suggestions({ suggestion, onUse, onClose }: { suggestion: ProductSuggestion; onUse: (p: Partial<ProductForm>) => void; onClose: () => void }) {
+function Suggestions({
+  suggestion,
+  onUse,
+  onClose,
+}: {
+  suggestion: ProductSuggestion;
+  onUse: (p: Partial<ProductForm>) => void;
+  onClose: () => void;
+}) {
   const [done, setDone] = useState<string[]>([]);
   const rows = [
-    suggestion.name ? { key: 'name', label: 'Nom', value: suggestion.name, patch: { name: suggestion.name } } : null,
-    suggestion.categoryId ? { key: 'cat', label: 'Catégorie', value: getCategory(suggestion.categoryId)?.name ?? '', patch: { categoryId: suggestion.categoryId } } : null,
-    suggestion.description ? { key: 'desc', label: 'Description', value: suggestion.description, patch: { description: suggestion.description } } : null,
+    suggestion.name
+      ? {
+          key: "name",
+          label: "Nom",
+          value: suggestion.name,
+          patch: { name: suggestion.name },
+        }
+      : null,
+    suggestion.categoryId
+      ? {
+          key: "cat",
+          label: "Catégorie",
+          value: getCategory(suggestion.categoryId)?.name ?? "",
+          patch: { categoryId: suggestion.categoryId },
+        }
+      : null,
+    suggestion.description
+      ? {
+          key: "desc",
+          label: "Description",
+          value: suggestion.description,
+          patch: { description: suggestion.description },
+        }
+      : null,
   ].filter((r): r is NonNullable<typeof r> => !!r && !done.includes(r.key));
   if (rows.length === 0) return null;
   return (
@@ -683,7 +1046,7 @@ function Suggestions({ suggestion, onUse, onClose }: { suggestion: ProductSugges
         <View key={r.key} style={styles.suggestion}>
           <Text style={styles.hint}>{r.label}</Text>
           <Text style={styles.suggestionValue}>{r.value}</Text>
-          <View style={{ flexDirection: 'row', gap: 16 }}>
+          <View style={{ flexDirection: "row", gap: 16 }}>
             <Text
               style={styles.link}
               onPress={() => {
@@ -693,58 +1056,123 @@ function Suggestions({ suggestion, onUse, onClose }: { suggestion: ProductSugges
             >
               Utiliser
             </Text>
-            <Text style={[styles.link, { color: colors.textSecondary }]} onPress={() => setDone((d) => [...d, r.key])}>
+            <Text
+              style={[styles.link, { color: colors.textSecondary }]}
+              onPress={() => setDone((d) => [...d, r.key])}
+            >
               Ignorer
             </Text>
           </View>
         </View>
       ))}
-      <Text style={[styles.link, { color: colors.textSecondary }]} onPress={onClose}>
+      <Text
+        style={[styles.link, { color: colors.textSecondary }]}
+        onPress={onClose}
+      >
         Tout ignorer
       </Text>
     </Animated.View>
   );
 }
 
-function ResultView({ result, busy, store, onRetry, onAnother }: { result: Result; busy: boolean; store: SellerStore; onRetry: () => void; onAnother: () => void }) {
+function ResultView({
+  result,
+  busy,
+  store,
+  onRetry,
+  onAnother,
+}: {
+  result: Result;
+  busy: boolean;
+  store: SellerStore;
+  onRetry: () => void;
+  onAnother: () => void;
+}) {
   const insets = useSafeAreaInsets();
-  const local = result.kind === 'local';
+  const local = result.kind === "local";
   const Icon = local ? WifiOff : CircleCheck;
   return (
-    <View style={[styles.screen, styles.result, { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 24 }]}>
-      <Animated.View entering={FadeInDown.duration(380)} style={{ alignItems: 'center', gap: 14 }}>
-        <View style={[styles.resultIcon, { backgroundColor: local ? colors.tint : colors.successBg }]}>
-          <Icon size={38} color={local ? colors.cognac : colors.success} strokeWidth={1.8} />
+    <View
+      style={[
+        styles.screen,
+        styles.result,
+        { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 24 },
+      ]}
+    >
+      <Animated.View
+        entering={FadeInDown.duration(380)}
+        style={{ alignItems: "center", gap: 14 }}
+      >
+        <View
+          style={[
+            styles.resultIcon,
+            { backgroundColor: local ? colors.tint : colors.successBg },
+          ]}
+        >
+          <Icon
+            size={38}
+            color={local ? colors.cognac : colors.success}
+            strokeWidth={1.8}
+          />
         </View>
         <Text style={styles.resultTitle}>
-          {result.kind === 'published' ? 'Votre produit est en ligne !' : result.kind === 'saved' ? 'C’est enregistré' : 'Gardé sur votre téléphone'}
+          {result.kind === "published"
+            ? "Votre produit est en ligne !"
+            : result.kind === "saved"
+              ? "C’est enregistré"
+              : "Gardé sur votre téléphone"}
         </Text>
         <Text style={styles.resultText}>
-          {result.kind === 'published'
-            ? store.status === 'verified'
-              ? 'Les clients peuvent le voir et l’acheter dès maintenant.'
-              : 'Il est visible dans votre boutique. Les ventes s’activeront après la vérification de votre boutique.'
-            : result.kind === 'saved'
-              ? 'Vos modifications sont enregistrées.'
-              : (result as Extract<Result, { kind: 'local' }>).message}
+          {result.kind === "published"
+            ? store.status === "verified"
+              ? "Les clients peuvent le voir et l’acheter dès maintenant."
+              : "Il est visible dans votre boutique. Les ventes s’activeront après la vérification de votre boutique."
+            : result.kind === "saved"
+              ? "Vos modifications sont enregistrées."
+              : (result as Extract<Result, { kind: "local" }>).message}
         </Text>
       </Animated.View>
-      <View style={{ gap: 10, alignSelf: 'stretch' }}>
+      <View style={{ gap: 10, alignSelf: "stretch" }}>
         {local ? (
           <>
-            <PrimaryButton label={busy ? 'Nouvel essai…' : 'Réessayer maintenant'} onPress={onRetry} disabled={busy} variant="caramel" style={styles.primary} />
-            <ResultLink icon={<Package size={18} color={colors.text} strokeWidth={1.8} />} label="Voir mes produits" onPress={() => router.replace('/seller/products')} />
+            <PrimaryButton
+              label={busy ? "Nouvel essai…" : "Réessayer maintenant"}
+              onPress={onRetry}
+              disabled={busy}
+              variant="caramel"
+              style={styles.primary}
+            />
+            <ResultLink
+              icon={<Package size={18} color={colors.text} strokeWidth={1.8} />}
+              label="Voir mes produits"
+              onPress={() => router.replace("/seller/products")}
+            />
           </>
         ) : (
           <>
             <PrimaryButton
               label="Voir dans ma boutique"
-              onPress={() => router.replace({ pathname: '/store/[id]', params: { id: store.slug } })}
+              onPress={() =>
+                router.replace({
+                  pathname: "/store/[id]",
+                  params: { id: store.slug },
+                })
+              }
               variant="caramel"
               style={styles.primary}
             />
-            <ResultLink icon={<Package size={18} color={colors.text} strokeWidth={1.8} />} label="Ajouter un autre produit" onPress={onAnother} />
-            <ResultLink icon={<StoreIcon size={18} color={colors.text} strokeWidth={1.8} />} label="Retour à mes produits" onPress={() => router.replace('/seller/products')} />
+            <ResultLink
+              icon={<Package size={18} color={colors.text} strokeWidth={1.8} />}
+              label="Ajouter un autre produit"
+              onPress={onAnother}
+            />
+            <ResultLink
+              icon={
+                <StoreIcon size={18} color={colors.text} strokeWidth={1.8} />
+              }
+              label="Retour à mes produits"
+              onPress={() => router.replace("/seller/products")}
+            />
           </>
         )}
       </View>
@@ -752,9 +1180,21 @@ function ResultView({ result, busy, store, onRetry, onAnother }: { result: Resul
   );
 }
 
-function ResultLink({ icon, label, onPress }: { icon: ReactNode; label: string; onPress: () => void }) {
+function ResultLink({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: ReactNode;
+  label: string;
+  onPress: () => void;
+}) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.resultLink, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.resultLink, pressed && { opacity: 0.7 }]}
+      accessibilityRole="button"
+    >
       {icon}
       <Text style={styles.resultLinkText}>{label}</Text>
     </Pressable>
@@ -763,55 +1203,243 @@ function ResultLink({ icon, label, onPress }: { icon: ReactNode; label: string; 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.screen, paddingBottom: 8 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: spacing.screen,
+    paddingBottom: 8,
+  },
   close: { fontSize: 17, color: colors.text },
-  title: { flex: 1, textAlign: 'center', fontFamily: fonts.bold, fontSize: 19, color: colors.text },
+  title: {
+    flex: 1,
+    textAlign: "center",
+    fontFamily: fonts.bold,
+    fontSize: 19,
+    color: colors.text,
+  },
   content: { paddingHorizontal: spacing.screen + 2, paddingTop: 6, gap: 16 },
-  resumed: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: radii.md, backgroundColor: colors.tint },
-  resumedText: { flex: 1, fontFamily: fonts.medium, fontSize: 13.5, color: colors.chocolate },
+  resumed: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.tint,
+  },
+  resumedText: {
+    flex: 1,
+    fontFamily: fonts.medium,
+    fontSize: 13.5,
+    color: colors.chocolate,
+  },
   link: { fontFamily: fonts.semibold, fontSize: 14, color: colors.cognac },
-  step: { gap: 12, padding: 16, borderRadius: radii.xl, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...shadows.soft },
-  stepHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stepNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accentFill, alignItems: 'center', justifyContent: 'center' },
+  step: {
+    gap: 12,
+    padding: 16,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    ...shadows.soft,
+  },
+  stepHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  stepNum: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.accentFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   stepNumText: { fontFamily: fonts.bold, fontSize: 14, color: colors.white },
-  stepTitle: { flex: 1, fontFamily: fonts.bold, fontSize: 17, color: colors.text },
+  stepTitle: {
+    flex: 1,
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    color: colors.text,
+  },
   required: { fontFamily: fonts.medium, fontSize: 12, color: colors.caramel },
-  hint: { fontFamily: fonts.regular, fontSize: 13, color: colors.textSecondary, lineHeight: 18 },
+  hint: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 18,
+  },
   error: { fontFamily: fonts.medium, fontSize: 13, color: colors.promo },
-  currency: { fontFamily: fonts.semibold, fontSize: 14, color: colors.textSecondary },
-  assist: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radii.lg, backgroundColor: colors.tintSoft, borderWidth: 1, borderColor: colors.champagne },
+  currency: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  assist: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: radii.lg,
+    backgroundColor: colors.tintSoft,
+    borderWidth: 1,
+    borderColor: colors.champagne,
+  },
   assistTitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.text },
-  assistSub: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.textSecondary, lineHeight: 17, marginTop: 1 },
-  soon: { fontFamily: fonts.semibold, fontSize: 11.5, color: colors.cognac, backgroundColor: colors.surface, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.pill, overflow: 'hidden' },
-  suggestions: { gap: 10, padding: 14, borderRadius: radii.lg, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  suggestion: { gap: 4, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  suggestionValue: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.text },
-  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  category: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 46, paddingHorizontal: 15, borderRadius: radii.pill, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  categoryActive: { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary },
-  categoryText: { fontFamily: fonts.semibold, fontSize: 14.5, color: colors.text },
-  more: { borderRadius: radii.xl, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' },
-  moreHeader: { gap: 2, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
+  assistSub: {
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    color: colors.textSecondary,
+    lineHeight: 17,
+    marginTop: 1,
+  },
+  soon: {
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+    color: colors.cognac,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    overflow: "hidden",
+  },
+  suggestions: {
+    gap: 10,
+    padding: 14,
+    borderRadius: radii.lg,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  suggestion: {
+    gap: 4,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  suggestionValue: {
+    fontFamily: fonts.medium,
+    fontSize: 14.5,
+    color: colors.text,
+  },
+  categories: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  category: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    minHeight: 46,
+    paddingHorizontal: 15,
+    borderRadius: radii.pill,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  categoryActive: {
+    backgroundColor: colors.buttonPrimary,
+    borderColor: colors.buttonPrimary,
+  },
+  categoryText: {
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+    color: colors.text,
+  },
+  more: {
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: "hidden",
+  },
+  moreHeader: {
+    gap: 2,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 10,
+  },
   moreTitle: { fontFamily: fonts.bold, fontSize: 17, color: colors.text },
-  fold: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  foldHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 62 },
-  foldIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.backgroundAlt, alignItems: 'center', justifyContent: 'center' },
-  foldValue: { fontFamily: fonts.regular, fontSize: 13, color: colors.textSecondary },
-  foldBody: { paddingHorizontal: 16, paddingBottom: 18, paddingTop: 4, gap: 12 },
-  pill: { minHeight: 42, paddingHorizontal: 15, borderRadius: radii.pill, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  discountBox: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radii.lg, backgroundColor: colors.tintSoft, borderWidth: 1, borderColor: colors.champagne },
-  discountOld: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.textSecondary, textDecorationLine: 'line-through' },
-  discountNew: { fontFamily: fonts.bold, fontSize: 20, color: colors.text, letterSpacing: -0.3 },
+  fold: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  foldHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    minHeight: 62,
+  },
+  foldIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.backgroundAlt,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  foldValue: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  foldBody: {
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    paddingTop: 4,
+    gap: 12,
+  },
+  pill: {
+    minHeight: 42,
+    paddingHorizontal: 15,
+    borderRadius: radii.pill,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  discountBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: radii.lg,
+    backgroundColor: colors.tintSoft,
+    borderWidth: 1,
+    borderColor: colors.champagne,
+  },
+  discountOld: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    textDecorationLine: "line-through",
+  },
+  discountNew: {
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
   detailTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
-  stockRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  soldOutBtn: { height: 48, paddingHorizontal: 18, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', backgroundColor: colors.background },
+  stockRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  soldOutBtn: {
+    height: 48,
+    paddingHorizontal: 18,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: "center",
+    backgroundColor: colors.background,
+  },
   soldOutOn: { backgroundColor: colors.text, borderColor: colors.text },
   soldOutText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
-  promoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  deleteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14 },
+  promoRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  deleteRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+  },
   deleteText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.promo },
   footer: {
-    position: 'absolute',
+    position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
@@ -823,14 +1451,71 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   primary: { height: 58 },
-  missing: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
-  missingText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.promo },
-  footNote: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.textSecondary, textAlign: 'center' },
-  secondary: { fontFamily: fonts.semibold, fontSize: 15, color: colors.cognac, textAlign: 'center', paddingVertical: 6 },
-  result: { justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.screen + 4 },
-  resultIcon: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
-  resultTitle: { fontFamily: fonts.bold, fontSize: 26, color: colors.text, textAlign: 'center', letterSpacing: -0.4 },
-  resultText: { fontFamily: fonts.regular, fontSize: 15.5, lineHeight: 22, color: colors.textSoft, textAlign: 'center', paddingHorizontal: 8 },
-  resultLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 54, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  resultLinkText: { fontFamily: fonts.semibold, fontSize: 15.5, color: colors.text },
+  missing: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    justifyContent: "center",
+  },
+  missingText: {
+    fontFamily: fonts.semibold,
+    fontSize: 13.5,
+    color: colors.promo,
+  },
+  footNote: {
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    color: colors.textSecondary,
+    textAlign: "center",
+  },
+  secondary: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.cognac,
+    textAlign: "center",
+    paddingVertical: 6,
+  },
+  result: {
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: spacing.screen + 4,
+  },
+  resultIcon: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resultTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 26,
+    color: colors.text,
+    textAlign: "center",
+    letterSpacing: -0.4,
+  },
+  resultText: {
+    fontFamily: fonts.regular,
+    fontSize: 15.5,
+    lineHeight: 22,
+    color: colors.textSoft,
+    textAlign: "center",
+    paddingHorizontal: 8,
+  },
+  resultLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    height: 54,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  resultLinkText: {
+    fontFamily: fonts.semibold,
+    fontSize: 15.5,
+    color: colors.text,
+  },
 });

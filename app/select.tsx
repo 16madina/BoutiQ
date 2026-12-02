@@ -19,6 +19,7 @@ const TITLES: Record<PickerKind, string> = {
   city: 'Ville de la boutique',
   country: 'Pays',
   collection: 'Collection',
+  deliveryCountry: 'Pays de livraison',
 };
 
 function optionsFor(kind: PickerKind, custom?: string[]): Option[] {
@@ -31,6 +32,8 @@ function optionsFor(kind: PickerKind, custom?: string[]): Option[] {
       return COUNTRIES.map((c) => ({ value: c.code, label: c.name, caption: c.dial, emoji: c.flag }));
     case 'collection':
       return [{ value: '', label: 'Aucune collection' }, ...(custom ?? []).map((c) => ({ value: c, label: c }))];
+    case 'deliveryCountry':
+      return COUNTRIES.map((c) => ({ value: c.code, label: c.name, emoji: c.flag }));
   }
 }
 

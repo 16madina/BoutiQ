@@ -6,7 +6,7 @@ import { create } from 'zustand';
  * Sélecteurs en bottom sheet natif (route `/select`, présentation formSheet).
  * L'écran appelant ouvre la feuille, la feuille renvoie la valeur choisie ici.
  */
-export type PickerKind = 'category' | 'city' | 'country' | 'collection';
+export type PickerKind = 'category' | 'city' | 'country' | 'collection' | 'deliveryCountry';
 
 interface PickerState {
   kind: PickerKind | null;

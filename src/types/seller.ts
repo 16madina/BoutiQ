@@ -96,8 +96,10 @@ export interface SellerProduct {
   sizes?: string[];
   colors?: string[];
   variants?: ProductVariant[];
-  /** Informations de livraison propres au produit. */
+  /** Précisions de livraison (délai, conditions…). */
   deliveryNote?: string;
+  /** Zones de livraison et leur prix (pays, ville facultative). */
+  deliveryZones?: DeliveryZone[];
   sync?: ProductSync;
   createdAt: string;
 }
@@ -124,3 +126,11 @@ export interface StoreDraft {
 }
 
 export type Space = 'buyer' | 'seller';
+
+/** Zone de livraison d'un produit : un pays, une ville facultative (sinon tout le pays), un prix (0 = gratuit). */
+export interface DeliveryZone {
+  /** Code pays (CI, SN…). */
+  country: string;
+  city?: string;
+  price: number;
+}

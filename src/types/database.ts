@@ -286,6 +286,7 @@ export type Database = {
           colors: string[];
           created_at: string;
           delivery_note: string | null;
+          delivery_zones: Json;
           description: string;
           featured_position: number | null;
           id: string;
@@ -305,6 +306,7 @@ export type Database = {
           colors?: string[];
           created_at?: string;
           delivery_note?: string | null;
+          delivery_zones?: Json;
           description?: string;
           featured_position?: number | null;
           id?: string;

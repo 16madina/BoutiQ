@@ -75,6 +75,7 @@ export function toPublicProduct(p: SellerProduct, store: SellerStore, rank: numb
     colors: p.colors?.length ? p.colors : undefined,
     variants: p.variants?.length ? p.variants : undefined,
     deliveryNote: p.deliveryNote || undefined,
+    deliveryZones: p.deliveryZones?.length ? p.deliveryZones : undefined,
   };
 }
 

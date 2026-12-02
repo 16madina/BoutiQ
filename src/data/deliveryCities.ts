@@ -1,0 +1,50 @@
+/**
+ * Villes proposées quand un vendeur règle une zone de livraison (par code pays).
+ * Liste indicative : le vendeur peut toujours écrire une autre ville.
+ */
+export const DELIVERY_CITIES: Record<string, string[]> = {
+  CI: ['Abidjan', 'Cocody', 'Yopougon', 'Abobo', 'Plateau', 'Marcory', 'Treichville', 'Koumassi', 'Port-Bouët', 'Bingerville', 'Anyama', 'Grand-Bassam', 'Bouaké', 'Yamoussoukro', 'San-Pédro', 'Daloa', 'Korhogo', 'Man', 'Gagnoa', 'Abengourou', 'Divo', 'Soubré', 'Agboville', 'Dabou', 'Assinie'],
+  SN: ['Dakar', 'Pikine', 'Guédiawaye', 'Rufisque', 'Thiès', 'Mbour', 'Saly', 'Saint-Louis', 'Touba', 'Kaolack', 'Ziguinchor', 'Diourbel', 'Louga', 'Tambacounda', 'Kolda'],
+  CM: ['Douala', 'Yaoundé', 'Bafoussam', 'Garoua', 'Bamenda', 'Maroua', 'Ngaoundéré', 'Bertoua', 'Kribi', 'Limbé', 'Buea', 'Ebolowa', 'Edéa', 'Nkongsamba', 'Dschang'],
+  BJ: ['Cotonou', 'Porto-Novo', 'Abomey-Calavi', 'Parakou', 'Ouidah', 'Bohicon', 'Abomey', 'Natitingou', 'Djougou', 'Lokossa', 'Kandi'],
+  TG: ['Lomé', 'Kara', 'Sokodé', 'Kpalimé', 'Atakpamé', 'Aného', 'Tsévié', 'Dapaong', 'Bassar'],
+  BF: ['Ouagadougou', 'Bobo-Dioulasso', 'Koudougou', 'Banfora', 'Ouahigouya', 'Kaya', 'Tenkodogo', 'Fada N’Gourma', 'Dédougou'],
+  ML: ['Bamako', 'Sikasso', 'Kayes', 'Ségou', 'Mopti', 'Koutiala', 'Kati', 'Gao', 'Tombouctou', 'San'],
+  GN: ['Conakry', 'Kankan', 'Nzérékoré', 'Kindia', 'Labé', 'Boké', 'Mamou', 'Siguiri', 'Faranah', 'Kissidougou'],
+  NE: ['Niamey', 'Zinder', 'Maradi', 'Agadez', 'Tahoua', 'Dosso', 'Diffa', 'Tillabéri'],
+  GA: ['Libreville', 'Port-Gentil', 'Franceville', 'Owendo', 'Akanda', 'Oyem', 'Moanda', 'Lambaréné', 'Mouila'],
+  CG: ['Brazzaville', 'Pointe-Noire', 'Dolisie', 'Nkayi', 'Ouesso', 'Owando', 'Impfondo'],
+  CD: ['Kinshasa', 'Lubumbashi', 'Mbuji-Mayi', 'Kisangani', 'Goma', 'Bukavu', 'Kananga', 'Matadi', 'Kolwezi', 'Likasi', 'Mbandaka'],
+  TD: ['N’Djamena', 'Moundou', 'Sarh', 'Abéché', 'Kélo'],
+  CF: ['Bangui', 'Bimbo', 'Berbérati', 'Bambari', 'Bouar'],
+  GQ: ['Malabo', 'Bata', 'Ebebiyín'],
+  MR: ['Nouakchott', 'Nouadhibou', 'Rosso', 'Kiffa'],
+  GM: ['Banjul', 'Serrekunda', 'Brikama'],
+  GW: ['Bissau', 'Bafatá', 'Gabú'],
+  CV: ['Praia', 'Mindelo', 'Santa Maria'],
+  GH: ['Accra', 'Kumasi', 'Tema', 'Takoradi', 'Cape Coast', 'Tamale'],
+  NG: ['Lagos', 'Abuja', 'Port Harcourt', 'Ibadan', 'Kano', 'Benin City', 'Enugu'],
+  MA: ['Casablanca', 'Rabat', 'Marrakech', 'Fès', 'Tanger', 'Agadir', 'Meknès', 'Oujda'],
+  DZ: ['Alger', 'Oran', 'Constantine', 'Annaba', 'Blida', 'Sétif'],
+  TN: ['Tunis', 'Sfax', 'Sousse', 'Bizerte', 'Nabeul', 'Monastir'],
+  MG: ['Antananarivo', 'Toamasina', 'Antsirabe', 'Mahajanga', 'Fianarantsoa'],
+  RW: ['Kigali', 'Butare', 'Gisenyi', 'Musanze'],
+  BI: ['Bujumbura', 'Gitega', 'Ngozi'],
+  KM: ['Moroni', 'Mutsamudu', 'Fomboni'],
+  DJ: ['Djibouti', 'Ali Sabieh', 'Tadjourah'],
+  FR: ['Paris', 'Marseille', 'Lyon', 'Toulouse', 'Nice', 'Nantes', 'Montpellier', 'Strasbourg', 'Bordeaux', 'Lille', 'Rennes', 'Reims', 'Le Havre', 'Saint-Étienne', 'Toulon', 'Grenoble', 'Rouen'],
+  BE: ['Bruxelles', 'Anvers', 'Liège', 'Gand', 'Charleroi', 'Namur', 'Mons'],
+  CH: ['Genève', 'Lausanne', 'Zurich', 'Berne', 'Bâle', 'Fribourg'],
+  CA: ['Montréal', 'Québec', 'Laval', 'Gatineau', 'Longueuil', 'Sherbrooke', 'Ottawa', 'Toronto', 'Vancouver', 'Calgary'],
+  US: ['New York', 'Washington', 'Atlanta', 'Houston', 'Los Angeles', 'Chicago', 'Miami', 'Boston'],
+  GB: ['Londres', 'Manchester', 'Birmingham', 'Leeds'],
+  DE: ['Berlin', 'Hambourg', 'Munich', 'Cologne', 'Francfort'],
+  IT: ['Rome', 'Milan', 'Naples', 'Turin'],
+  ES: ['Madrid', 'Barcelone', 'Valence', 'Séville'],
+  AE: ['Dubaï', 'Abou Dabi', 'Charjah'],
+  CN: ['Guangzhou', 'Shanghai', 'Pékin', 'Shenzhen', 'Yiwu'],
+  TR: ['Istanbul', 'Ankara', 'Izmir'],
+};
+
+/** Pays proposés en premier (sinon : tous les pays). */
+export const DELIVERY_COUNTRY_SHORTLIST = ['CI', 'SN', 'CM', 'BJ', 'TG', 'BF', 'ML', 'GN', 'NE', 'GA', 'CG', 'CD'];
