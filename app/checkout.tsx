@@ -205,6 +205,9 @@ export default function CheckoutScreen() {
   const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
+  // Après la commande : « Enregistrer ces informations pour la prochaine fois ? »
+  const [toSave, setToSave] = useState<{ fullName: string; phone: string; city: string; address: string } | null>(null);
+  const [saved, setSaved] = useState<boolean | null>(null);
 
   // Paiement en ligne (FeexPay) : proposé si le service est ouvert et que toutes les boutiques sont dans un pays couvert.
   const service = usePaymentService((s) => s.service);
@@ -349,12 +352,15 @@ export default function CheckoutScreen() {
           Object.entries(applied).map(([key, promo]) => [key, promo.code]),
         ),
       );
-      saveProfile({
-        fullName: name.trim(),
-        phone: phone.trim(),
-        city: city.trim(),
-        address: address.trim(),
-      }).catch(() => {});
+      // Informations nouvelles ou différentes de celles enregistrées : on proposera de les garder.
+      const entered = { fullName: name.trim(), phone: phone.trim(), city: city.trim(), address: address.trim() };
+      if (
+        entered.fullName !== profile.fullName.trim() ||
+        entered.phone !== profile.phone.trim() ||
+        entered.city !== profile.city.trim() ||
+        entered.address !== profile.address.trim()
+      )
+        setToSave(entered);
       if (payment === "online" && payChannel) {
         // Commandes créées « en attente de paiement » : on lance le paiement Mobile Money.
         let r;
@@ -432,6 +438,28 @@ export default function CheckoutScreen() {
               : "Le vendeur va confirmer et vous livrer. Vous payez à la réception. Touchez « J’ai reçu ma commande » une fois livré."}
           </Text>
         </Animated.View>
+        {toSave && saved == null ? (
+          <View style={styles.saveCard}>
+            <Text style={styles.saveTitle}>Enregistrer ces informations pour la prochaine fois ?</Text>
+            <Text style={styles.saveText}>
+              {[toSave.fullName, toSave.phone, [toSave.address, toSave.city].filter(Boolean).join(", ")].filter(Boolean).join("\n")}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <PrimaryButton label="Non merci" variant="light" onPress={() => setSaved(false)} style={{ flex: 1, height: 46 }} />
+              <PrimaryButton
+                label="Oui, enregistrer"
+                onPress={() => {
+                  saveProfile(toSave).catch(() => {});
+                  haptics.success();
+                  setSaved(true);
+                }}
+                style={{ flex: 1, height: 46 }}
+              />
+            </View>
+          </View>
+        ) : saved ? (
+          <Text style={styles.savedText}>Vos informations sont enregistrées. Vous pouvez les modifier dans votre Profil.</Text>
+        ) : null}
         <View style={{ alignSelf: "stretch", gap: 10 }}>
           <PrimaryButton
             label="Suivre ma commande"
@@ -947,6 +975,10 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
+  saveCard: { alignSelf: "stretch", gap: 10, padding: 14, borderRadius: radii.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  saveTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  saveText: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.textSecondary, lineHeight: 19 },
+  savedText: { alignSelf: "stretch", textAlign: "center", fontFamily: fonts.medium, fontSize: 13, color: colors.success },
   cityChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -6 },
   cityChip: { paddingHorizontal: 12, height: 32, borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, justifyContent: "center" },
   cityChipOn: { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary },

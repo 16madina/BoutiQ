@@ -219,18 +219,19 @@ export default function AccountScreen() {
                 <Text style={styles.link} onPress={() => router.push('/auth')} accessibilityRole="button">
                   Se connecter ou créer un compte ›
                 </Text>
-              ) : !complete ? (
-                <Text style={styles.link} onPress={() => router.push('/profile')} accessibilityRole="button">
-                  Compléter mon profil ›
-                </Text>
-              ) : since ? (
-                <Text style={styles.since}>Membre depuis {since}</Text>
-              ) : null}
+              ) : (
+                <>
+                  {since ? <Text style={styles.since}>Membre depuis {since}</Text> : null}
+                  <Pressable onPress={() => router.push('/profile')} style={styles.editProfile} accessibilityRole="button">
+                    <Pencil size={14} color={NIGHT} strokeWidth={2} />
+                    <Text style={styles.editProfileText} numberOfLines={1}>
+                      Modifier le profil
+                    </Text>
+                  </Pressable>
+                </>
+              )}
             </View>
 
-            <Pressable onPress={() => router.push('/profile')} hitSlop={6} style={styles.edit} accessibilityRole="button" accessibilityLabel="Modifier mes informations">
-              <Pencil size={17} color={CREAM} strokeWidth={1.8} />
-            </Pressable>
           </Animated.View>
         </LinearGradient>
 
@@ -342,6 +343,8 @@ export default function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
+  editProfile: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 12, height: 32, borderRadius: 999, backgroundColor: GOLD },
+  editProfileText: { fontFamily: fonts.semibold, fontSize: 13, color: NIGHT },
   screen: { flex: 1, backgroundColor: colors.background },
 
   header: { paddingHorizontal: spacing.screen, paddingBottom: 64, overflow: 'hidden', borderBottomWidth: 2, borderBottomColor: 'rgba(217,168,72,0.55)' },
