@@ -1,7 +1,7 @@
 import { STORES } from '@/data/demo';
 
 const RESERVED = new Set([
-  'admin', 'api', 'app', 'aide', 'help', 'support', 'mymarket', 'boutiq', 'boutique', 'boutiques', 'store', 'stores',
+  'admin', 'api', 'app', 'www', 'mail', 'web', 'blog', 'shop', 'pro', 'aide', 'help', 'support', 'mymarket', 'boutiq', 'boutique', 'boutiques', 'store', 'stores',
   'seller', 'vendeur', 'login', 'auth', 'search', 'cart', 'panier', 'compte', 'account', 'settings',
 ]);
 

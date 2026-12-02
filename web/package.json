@@ -1,0 +1,6 @@
+{
+  "name": "boutiq-web",
+  "private": true,
+  "type": "module",
+  "description": "Site boutiq.pro : une page publique par boutique (<adresse>.boutiq.pro), hébergée sur Vercel."
+}

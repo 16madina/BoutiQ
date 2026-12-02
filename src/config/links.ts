@@ -2,21 +2,21 @@ import * as Linking from 'expo-linking';
 import { Platform, Share } from 'react-native';
 
 /**
- * Adresse publique des boutiques.
- * Provisoire : lien profond de l'app. Le jour où un domaine est disponible,
- * renseigner PUBLIC_WEB_BASE (ex. 'https://boutiq.africa') : tous les liens
- * deviennent https://boutiq.africa/<adresse> (avec aperçu dans WhatsApp).
+ * Adresse publique des boutiques : chaque boutique a son sous-domaine,
+ * ex. « chezaicha.boutiq.pro ». La page web (dossier web/, hébergée sur Vercel)
+ * affiche la boutique et son aperçu dans WhatsApp ; elle propose d'ouvrir l'app.
+ * Mettre null pour revenir aux liens profonds de l'app (boutiq://store/...).
  */
-export const PUBLIC_WEB_BASE: string | null = null;
+export const PUBLIC_DOMAIN: string | null = 'boutiq.pro';
 
 /** Texte affiché à l'utilisateur (court et lisible). */
 export function storeDisplayAddress(slug: string): string {
-  return PUBLIC_WEB_BASE ? `${PUBLIC_WEB_BASE.replace(/^https?:\/\//, '')}/${slug}` : `boutiq://store/${slug}`;
+  return PUBLIC_DOMAIN ? `${slug}.${PUBLIC_DOMAIN}` : `boutiq://store/${slug}`;
 }
 
 /** Lien réellement partagé. */
 export function storeUrl(slug: string): string {
-  if (PUBLIC_WEB_BASE) return `${PUBLIC_WEB_BASE}/${slug}`;
+  if (PUBLIC_DOMAIN) return `https://${slug}.${PUBLIC_DOMAIN}`;
   return Linking.createURL(`/store/${slug}`);
 }
 
