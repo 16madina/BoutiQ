@@ -9,7 +9,6 @@
  * Prérequis Supabase : fournisseurs Google et Apple activés, « Manual linking » autorisé,
  * adresses de retour boutiq.pro/** et boutiq://** autorisées.
  */
-import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
@@ -28,7 +27,9 @@ WebBrowser.maybeCompleteAuthSession();
 
 /** Adresse de retour après Google / Apple. */
 export function callbackUrl() {
-  return Platform.OS === 'web' ? `${window.location.origin}/auth-callback` : Linking.createURL('/auth-callback');
+  // Téléphone : toujours l'adresse de l'app (boutiq://), autorisée dans Supabase. Sur iPhone, la fenêtre
+  // de connexion la capte même dans Expo Go (dont l'adresse exp://… est refusée par Supabase).
+  return Platform.OS === 'web' ? `${window.location.origin}/auth-callback` : 'boutiq://auth-callback';
 }
 
 // Mémorisé pendant l'aller-retour (le site quitte la page) : accord 18 ans coché, page où revenir.
