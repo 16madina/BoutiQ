@@ -14,7 +14,8 @@
         "NSPhotoLibraryUsageDescription": "BoutiQ utilise vos photos pour votre profil, votre boutique, vos produits et la recherche par image.",
         "NSCameraUsageDescription": "BoutiQ utilise l'appareil photo pour photographier vos produits et rechercher par image.",
         "NSFaceIDUsageDescription": "BoutiQ utilise Face ID pour déverrouiller l'application à votre place."
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.boutiq.app",
@@ -60,7 +61,14 @@
       ],
       "expo-notifications",
       "expo-video",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.1003190169676-2od70400ijj7sd522he2lvb8jvqvitll"
+        }
+      ],
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": false
