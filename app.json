@@ -3,7 +3,7 @@
     "name": "BoutiQ",
     "slug": "boutiq",
     "scheme": "boutiq",
-    "version": "0.1.0",
+    "version": "1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#FAF6F0",
@@ -15,7 +15,10 @@
         "NSCameraUsageDescription": "BoutiQ utilise l'appareil photo pour photographier vos produits et rechercher par image.",
         "NSFaceIDUsageDescription": "BoutiQ utilise Face ID pour déverrouiller l'application à votre place."
       },
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.boutiq.app",
