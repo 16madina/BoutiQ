@@ -27,6 +27,8 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fetchStoreOrders, pullProfile, saveAvatar } from '@/api/account';
+import { refreshAccountStatus, useAccountStatus } from '@/api/accountStatus';
+import { VerifyEmailCard } from '@/components/account/VerifyEmailCard';
 import { signOutAccount } from '@/api/authAccount';
 import { fetchIsAdmin } from '@/api/moderation';
 import { displayUri, toPublicStore } from '@/api/sellerCatalog';
@@ -95,6 +97,7 @@ export default function AccountScreen() {
   const details = useSeller((s) => s.details);
   const published = useSeller((s) => s.products.filter((p) => p.status === 'published').length);
   const draftName = useSeller((s) => s.draft.name);
+  const account = useAccountStatus((s) => s.status);
   const profile = useProfile();
   const favorites = useShop((s) => Object.keys(s.favorites).length);
   const cart = useCartCount();
@@ -112,6 +115,7 @@ export default function AccountScreen() {
     useCallback(() => {
       fetchIsAdmin().then(setAdmin);
       pullProfile().catch(() => {});
+      refreshAccountStatus().catch(() => {});
       if (remoteId) {
         fetchStoreOrders(remoteId)
           .then((list) => setOrders(list.filter((o) => o.status !== 'cancelled').length))
@@ -205,7 +209,7 @@ export default function AccountScreen() {
                   Bonjour{hello ? ', ' : ''}
                   {hello ? <Text style={{ fontFamily: fonts.extrabold }}>{hello}</Text> : null}
                 </Text>
-                {session ? <BadgeCheck size={20} color={NIGHT} fill={GOLD} strokeWidth={2} accessibilityLabel="Compte confirmé" /> : null}
+                {account?.emailVerified ? <BadgeCheck size={20} color={NIGHT} fill={GOLD} strokeWidth={2} accessibilityLabel="E-mail vérifié" /> : null}
               </View>
               {contact ? (
                 <View style={styles.contactRow}>
@@ -237,6 +241,9 @@ export default function AccountScreen() {
 
         <View style={styles.body}>
           {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+
+          {/* E-mail pas encore vérifié : ni achat ni vente avant la vérification. */}
+          <VerifyEmailCard />
 
           {/* Boutique */}
           {store && publicStore ? (
@@ -292,7 +299,9 @@ export default function AccountScreen() {
                   <Store size={26} color={GOLD} strokeWidth={1.9} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.sellerText}>{draftName ? 'Terminer ma boutique' : 'Ouvrir ma boutique'}</Text>
+                  <Text style={styles.sellerText} numberOfLines={1}>
+                    {draftName ? (account?.plannedStoreName === draftName ? `Ouvrir « ${draftName} »` : 'Terminer ma boutique') : 'Ouvrir ma boutique'}
+                  </Text>
                   <Text style={styles.openText}>Vendez partout en Afrique, gratuitement, depuis ce même compte.</Text>
                 </View>
                 <View>

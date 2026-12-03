@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAccountStatus } from '@/api/accountStatus';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useAuth } from '@/store/useAuth';
 import { useSeller, useSellerHydrated } from '@/store/useSeller';
@@ -28,12 +29,15 @@ export default function OpenStoreIntro() {
   const session = useAuth((s) => s.session);
   const store = useSeller((s) => s.store);
   const draftName = useSeller((s) => s.draft.name);
+  // E-mail pas encore vérifié : pas de boutique avant la vérification (le serveur la refuse aussi).
+  const unverified = useAccountStatus((s) => !!session && s.status?.emailVerified === false);
 
   if (hydrated && store) return <Redirect href="/seller" />;
 
   const heroHeight = Math.min(Math.round(width * 0.82), 360);
   const start = () => {
     if (!session) router.push({ pathname: '/auth', params: { next: '/open-store/identity' } });
+    else if (unverified) router.navigate('/account');
     else router.push('/open-store/identity');
   };
 
@@ -76,9 +80,10 @@ export default function OpenStoreIntro() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        {unverified ? <Text style={styles.verifyNote}>Vérifiez d’abord votre adresse e-mail depuis votre Profil pour ouvrir votre boutique.</Text> : null}
         <PrimaryButton
           variant="caramel"
-          label={draftName ? 'Reprendre ma boutique' : 'Créer ma boutique'}
+          label={unverified ? 'Vérifier mon e-mail' : draftName ? 'Reprendre ma boutique' : 'Créer ma boutique'}
           onPress={start}
           trailingIcon={<ArrowRight size={22} color={colors.white} strokeWidth={2} />}
           style={styles.cta}
@@ -111,5 +116,6 @@ const styles = StyleSheet.create({
   benefitText: { flex: 1, fontFamily: fonts.medium, fontSize: 16, color: colors.text },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.screen, paddingTop: 12, gap: 8, backgroundColor: colors.background },
   cta: { height: 58, ...shadows.button },
+  verifyNote: { fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.chocolate, textAlign: 'center', paddingHorizontal: 8 },
   footNote: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.textSecondary, textAlign: 'center' },
 });

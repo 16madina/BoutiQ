@@ -7,7 +7,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/dm-sans';
 import { PlayfairDisplay_700Bold } from '@expo-google-fonts/playfair-display';
-import { Stack } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -25,6 +25,8 @@ import { useShop } from '@/store/useShop';
 import { restoreAccountSession } from '@/api/authAccount';
 import { AnimatedSplash } from '@/components/AnimatedSplash';
 import { AppLock } from '@/components/AppLock';
+import { needsOnboarding, refreshAccountStatus } from '@/api/accountStatus';
+import { useAuth } from '@/store/useAuth';
 import { startPush } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -101,6 +103,8 @@ export default function RootLayout() {
         <Stack.Screen name="seller-dashboard" />
         <Stack.Screen name="payment-return" options={{ animation: 'fade' }} />
         <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
+        <Stack.Screen name="inscription" options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="verifier-email" options={{ animation: 'fade' }} />
         <Stack.Screen name="moderation-ads" />
         <Stack.Screen name="admin/index" />
         <Stack.Screen name="admin/users" />
@@ -128,6 +132,7 @@ export default function RootLayout() {
           }}
         />
       </Stack>
+      <SignupGate />
       {/* Verrouillage par Face ID / empreinte, quand il est activé dans les Paramètres. */}
       <AppLock />
       {/* Animation du logo à l'ouverture, par-dessus l'application déjà prête. */}
@@ -137,4 +142,29 @@ export default function RootLayout() {
 
   // Aperçu téléphone (navigateur, développement) : zones de sécurité d'un iPhone.
   return isPhonePreview ? <SafeAreaInsetsContext.Provider value={PREVIEW_INSETS}>{app}</SafeAreaInsetsContext.Provider> : app;
+}
+
+/**
+ * Après une connexion : relit l'état du compte et ouvre le formulaire d'inscription s'il n'a pas été
+ * rempli (nouveau compte par e-mail, ou Google / Apple sans téléphone ni pays).
+ */
+function SignupGate() {
+  const userId = useAuth((s) => s.session?.userId);
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!userId) {
+      refreshAccountStatus().catch(() => {});
+      return;
+    }
+    refreshAccountStatus()
+      .then((status) => {
+        if (needsOnboarding(status) && !['/inscription', '/verifier-email', '/auth-callback'].includes(pathname)) {
+          router.push('/inscription');
+        }
+      })
+      .catch(() => {});
+    // Une fois par connexion (pas à chaque changement d'écran).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+  return null;
 }

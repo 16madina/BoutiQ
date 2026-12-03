@@ -339,9 +339,29 @@ export type Database = {
           id: string;
           phone: string | null;
           updated_at: string;
+          first_name: string | null;
+          last_name: string | null;
+          country: string | null;
+          has_store: boolean | null;
+          planned_store_name: string | null;
+          onboarded_at: string | null;
+          email_verified_at: string | null;
         };
         Insert: { id: string; active_space?: Enums['app_space']; address?: string | null; avatar_path?: string | null; city?: string | null; full_name?: string | null; phone?: string | null };
-        Update: { active_space?: Enums['app_space']; address?: string | null; avatar_path?: string | null; city?: string | null; full_name?: string | null; phone?: string | null };
+        Update: {
+          active_space?: Enums['app_space'];
+          address?: string | null;
+          avatar_path?: string | null;
+          city?: string | null;
+          full_name?: string | null;
+          phone?: string | null;
+          first_name?: string | null;
+          last_name?: string | null;
+          country?: string | null;
+          has_store?: boolean | null;
+          planned_store_name?: string | null;
+          onboarded_at?: string | null;
+        };
         Relationships: [];
       };
       seller_details: {
@@ -489,6 +509,9 @@ export type Database = {
       };
     };
     Functions: {
+      // Inscription et vérification de l'e-mail (migration 20261203090000).
+      account_status: { Args: Record<string, never>; Returns: Json };
+      verify_email: { Args: { p_token: string }; Returns: Json };
       // Modération (migration 20261113090000_store_moderation) : ajouté à la main, à régénérer après application.
       admin_list_stores: {
         Args: { p_status?: Enums['store_status'] };

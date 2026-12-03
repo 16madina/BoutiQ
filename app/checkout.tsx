@@ -48,6 +48,7 @@ import {
 } from "@/api/payments";
 import { checkPromoCode, cleanPromoCode, type PromoCheck } from "@/api/promo";
 import { useRemoteCatalog } from "@/api/remoteCatalog";
+import { useAccountStatus } from "@/api/accountStatus";
 import { EmptyState } from "@/components/EmptyState";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -386,7 +387,12 @@ export default function CheckoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paying?.payinId]);
 
+  // E-mail pas encore vérifié : la commande est refusée (le serveur le vérifie aussi).
+  const unverified = useAccountStatus((s) => s.status?.emailVerified === false);
   const errors = {
+    verified: unverified
+      ? "Vérifiez d’abord votre adresse e-mail : Profil → « Vérifier mon e-mail »."
+      : null,
     name: name.trim().length < 2 ? "Indiquez votre nom." : null,
     phone:
       phone.replace(/\D/g, "").length < 8
@@ -687,6 +693,21 @@ export default function CheckoutScreen() {
         }}
         keyboardShouldPersistTaps="handled"
       >
+        {unverified ? (
+          <View style={styles.methodNote}>
+            <TriangleAlert size={16} color={colors.cognac} strokeWidth={2} />
+            <Text style={styles.methodNoteText}>
+              Vérifiez votre adresse e-mail pour pouvoir commander.{" "}
+              <Text
+                style={{ fontFamily: fonts.semibold, color: colors.cognac }}
+                onPress={() => router.navigate("/account")}
+                accessibilityRole="button"
+              >
+                Vérifier mon e-mail ›
+              </Text>
+            </Text>
+          </View>
+        ) : null}
         <Section title="Livraison">
           {prefilled ? (
             <Text style={styles.prefillHint}>
