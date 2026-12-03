@@ -129,6 +129,65 @@ SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------------------
+# iPad 13 po (2064 x 2752) : même style, une tablette au lieu d'un téléphone.
+# Les pages sont dessinées sur 1320 x 1760 puis agrandies (zoom) à 2064 x 2752.
+# Captures : store/appstore/raw-ipad/*.jpg (site web en 1032 x 1376, échelle 2).
+# ---------------------------------------------------------------------------
+RAW_IPAD = HERE / "raw-ipad"
+IW, IH = 1320, 1760
+
+IPAD_CSS = CSS.replace(f"width:{W}px;height:{H}px", f"width:{IW}px;height:{IH}px") + """
+.ipad{position:absolute;width:1000px;height:1381px;border-radius:64px;padding:24px;
+  background:linear-gradient(145deg,#6b5040 0%,#22150e 30%,#120a06 62%,#4a3427 100%);
+  box-shadow:0 70px 140px rgba(0,0,0,.7),0 0 0 4px #8a6a52 inset,0 0 0 9px #1a0f09 inset,0 0 110px rgba(226,178,113,.18)}
+.ipad .scr{width:100%;height:100%;border-radius:42px;overflow:hidden;background:#F7F3EE}
+.ipad .scr img{width:100%;display:block}
+.ipad .cam{position:absolute;top:9px;left:50%;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:#050302}
+"""
+
+
+def tablet(shot: str, style: str) -> str:
+    return (f'<div class="ipad" style="{style}"><div class="cam"></div><div class="scr">'
+            f'<img src="{data_uri(RAW_IPAD / f"{shot}.jpg")}"></div></div>')
+
+
+def ipad_top(title, sub, shot):
+    return (f'<div class="dust"></div><div style="position:absolute;top:90px;width:100%;padding:0 120px">{BRAND}'
+            f'<h1 style="margin-top:60px">{title}</h1><div class="sub">{sub}</div></div>'
+            f'<div class="glow" style="left:60px;top:700px"></div>{tablet(shot, "left:160px;top:640px")}')
+
+
+def ipad_bottom(title, sub, shot):
+    return (f'<div class="dust"></div><div class="glow" style="left:60px;top:-300px"></div>'
+            f'{tablet(shot, "left:160px;top:-240px")}'
+            f'<div style="position:absolute;top:1220px;width:100%;padding:0 120px"><h1>{title}</h1>'
+            f'<div class="sub">{sub}</div><div style="margin-top:70px">{BRAND}</div></div>')
+
+
+def ipad_hero(title, sub, shot):
+    return (f'<div style="position:absolute;left:0;top:0;width:{IW}px;height:1000px;background:url({PHOTO}) center 30%/cover"></div>'
+            f'<div style="position:absolute;left:0;top:0;width:{IW}px;height:1020px;background:'
+            f'linear-gradient(180deg,rgba(22,11,6,.55) 0%,rgba(22,11,6,.05) 22%,rgba(22,11,6,0) 40%,rgba(22,11,6,.85) 75%,#160b06 100%)"></div>'
+            f'<div class="dust"></div><div style="position:absolute;top:80px;width:100%">{BRAND}</div>'
+            f'<div style="position:absolute;top:640px;width:100%;padding:0 120px"><h1>{title}</h1><div class="sub">{sub}</div></div>'
+            f'<div class="glow" style="left:60px;top:1150px"></div>{tablet(shot, "left:160px;top:1120px")}')
+
+
+SHOTS_IPAD = [
+    ("01", ipad_hero("Votre boutique.<br><em>Votre univers.</em>",
+                     "Mode, beauté, maison, tech et produits frais, auprès de boutiques près de chez vous.", "home")),
+    ("02", ipad_top("Achetez <em>en un toucher</em>",
+                    "Photos, avis et prix clairs en FCFA. Payez par Mobile Money ou à la livraison.", "product")),
+    ("03", ipad_bottom("Tout ce que vous aimez, <em>au même endroit</em>",
+                       "Mode, électronique, maison, beauté, alimentation, sport…", "categories")),
+    ("04", ipad_top("Des boutiques <em>vérifiées</em>",
+                    "Chaque vendeur est contrôlé par BoutiQ avant de pouvoir vendre.", "storefront")),
+    ("05", ipad_bottom("Vendeur ? Ouvrez <em>votre boutique</em>",
+                       "Votre vitrine, vos couleurs, vos clients. En quelques minutes.", "store-food")),
+]
+
+
 # Tailles demandées par App Store Connect : 6,9 po (1320 x 2868) et 6,1 / 6,3 po (1206 x 2622).
 # Même page, réduite avec le zoom CSS ; le fond sombre comble l'arrondi d'1 ou 2 pixels.
 SIZES = [("6.9", 1320, 2868), ("6.3", 1206, 2622)]
@@ -146,6 +205,17 @@ def main():
             png = OUT / f"iphone-{label}-{name}.png"
             subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1",
                             f"--window-size={w},{h}", "--virtual-time-budget=8000", f"--screenshot={png}", html.as_uri()],
+                           check=True, capture_output=True)
+            print(png.name)
+    if RAW_IPAD.exists():
+        zoom = 2064 / IW
+        for name, body in SHOTS_IPAD:
+            html = OUT_HTML / f"ipad-{name}.html"
+            html.write_text(f"<!doctype html><html style='zoom:{zoom};background:#0b0503'><head><meta charset='utf-8'>"
+                            f"<style>{IPAD_CSS}</style></head><body>{body}</body></html>")
+            png = OUT / f"ipad-13-{name}.png"
+            subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1",
+                            "--window-size=2064,2752", "--virtual-time-budget=8000", f"--screenshot={png}", html.as_uri()],
                            check=True, capture_output=True)
             print(png.name)
 
