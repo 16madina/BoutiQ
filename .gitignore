@@ -22,3 +22,8 @@ web/app-dist/
 # Config Firebase Android (dépôt public) : envoyée aux builds EAS, pas sur GitHub
 google-services.json
 GoogleService-Info.plist
+
+# Mock-ups App Store générés (recréés par store/appstore/compose.py)
+store/appstore/final/
+store/appstore/html/
+store/appstore/apercu-iphone.png
