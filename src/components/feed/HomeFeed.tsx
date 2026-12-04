@@ -9,6 +9,7 @@ import { DEMO_DATA, feedProducts, getCategory, getStore } from '@/api/catalog';
 import { remoteStores, useRemoteCatalog } from '@/api/remoteCatalog';
 import { isStoreBlocked } from '@/api/safety';
 import { EmptyState } from '@/components/EmptyState';
+import { GlassSurface } from '@/components/GlassSurface';
 import { PressableScale } from '@/components/PressableScale';
 import { useMasonryMetrics } from '@/components/ProductMasonryGrid';
 import { ProductRail } from '@/components/ProductRail';
@@ -54,7 +55,7 @@ function readSignals() {
 function Section({ section }: { section: FeedSection }) {
   switch (section.type) {
     case 'grid':
-      return <ProductGridSection title={section.title} products={section.products} />;
+      return <ProductGridSection title={section.title} products={section.products} offset={Number(section.id.split('-')[1] ?? 0) * 3} />;
     case 'collections':
       return <CollectionCarouselSection title={section.title} cards={section.cards} />;
     case 'sponsored':
@@ -218,6 +219,7 @@ export function HomeFeed({ header, bottomInset }: { header: ReactElement; bottom
       {/* La recherche reste sous le pouce pendant le défilement. */}
       {stuck ? (
         <View style={[styles.sticky, { paddingTop: insets.top + 6 }]}>
+          <GlassSurface borderRadius={0} />
           <SearchBar asButton />
         </View>
       ) : null}
@@ -228,7 +230,7 @@ export function HomeFeed({ header, bottomInset }: { header: ReactElement; bottom
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   section: { marginTop: spacing.xl },
-  sticky: { position: 'absolute', left: 0, right: 0, top: 0, paddingBottom: 10, backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  sticky: { position: 'absolute', left: 0, right: 0, top: 0, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   footer: { paddingTop: spacing.xl, paddingBottom: spacing.lg, alignItems: 'center' },
   end: { ...typography.caption, paddingVertical: spacing.md },
   retry: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: spacing.md },

@@ -7,6 +7,7 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
+  useReducedMotion,
 } from 'react-native-reanimated';
 
 import { useShop } from '@/store/useShop';
@@ -27,6 +28,7 @@ interface Props {
 /** Petit bouton circulaire « ajout au panier » posé sur l'image du produit. */
 export function AddToCartButton({ productId, size = 34, tint, iconColor = colors.text, onChoose }: Props) {
   const addToCart = useShop((s) => s.addToCart);
+  const reduce = useReducedMotion();
   const [added, setAdded] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scale = useSharedValue(1);
@@ -48,8 +50,10 @@ export function AddToCartButton({ productId, size = 34, tint, iconColor = colors
     }
     addToCart(productId);
     haptics.success();
-    scale.value = withSequence(withSpring(1.22, { damping: 7, stiffness: 420 }), withSpring(1, { damping: 12 }));
-    rotate.value = withSequence(withTiming(-12, { duration: 90 }), withSpring(0, { damping: 6, stiffness: 300 }));
+    if (!reduce) {
+      scale.value = withSequence(withSpring(1.22, { damping: 7, stiffness: 420 }), withSpring(1, { damping: 12 }));
+      rotate.value = withSequence(withTiming(-12, { duration: 90 }), withSpring(0, { damping: 6, stiffness: 300 }));
+    }
     setAdded(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setAdded(false), 1300);

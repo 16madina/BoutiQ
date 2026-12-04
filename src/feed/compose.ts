@@ -134,7 +134,11 @@ export function composeFeed(input: FeedInput): FeedSection[] {
     const n = next('stores');
     const layout = (['carousel', 'feature', 'pair'] as const)[n % 3];
     if (n > 2) return null;
-    const ranked = [...stores].sort((a, b) => Number(!!followed[b.id]) - Number(!!followed[a.id]) || Number(b.verified) - Number(a.verified) || b.followers - a.followers);
+    // Boutiques suivies d'abord, puis celles qui ont une vraie vitrine (bannière et logo), vérifiées, populaires.
+    const showcase = (s: Store) => Number(!!(s.bannerUri || s.bannerPhotoId)) + Number(!!s.logoUri);
+    const ranked = [...stores].sort(
+      (a, b) => Number(!!followed[b.id]) - Number(!!followed[a.id]) || showcase(b) - showcase(a) || Number(b.verified) - Number(a.verified) || b.followers - a.followers,
+    );
     const pick = (count: number, min: number) => {
       const list = ranked.filter((s) => !shownStores.has(s.id)).slice(0, count);
       if (list.length < min) return null;

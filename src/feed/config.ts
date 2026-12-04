@@ -13,14 +13,16 @@ import type { EditorialBanner, FeedConfig, FeedSlot, SlotKind } from './types';
 export const DEFAULT_FEED_CONFIG: FeedConfig = {
   adInterval: 20,
   adMaxPerCampaign: 2,
+  // Les boutiques arrivent tôt : BoutiQ est un univers de vitrines, pas seulement un catalogue.
   slots: [
     { kind: 'grid', count: 6 },
+    { kind: 'stores' },
     { kind: 'collections' },
     { kind: 'grid', count: 8 },
-    { kind: 'stores' },
     { kind: 'recommendations' },
     { kind: 'asymmetric' },
     { kind: 'deals' },
+    { kind: 'stores' },
     { kind: 'grid', count: 8 },
     { kind: 'banner' },
     { kind: 'recent' },

@@ -68,7 +68,7 @@ const light = {
   backgroundVeil: 'rgba(250,246,240,0.85)',
   /** Voiles des surfaces « verre ». */
   glassFill: 'rgba(255,252,248,0.97)',
-  glassVeil: 'rgba(250,246,240,0.72)',
+  glassVeil: 'rgba(250,246,240,0.6)',
   glassTint: 'rgba(250,246,240,0.55)',
 };
 

@@ -1,5 +1,5 @@
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -11,8 +11,9 @@ type Props = Omit<PressableProps, 'style'> & {
   activeScale?: number;
 };
 
-/** Pressable avec un léger effet de ressort au toucher. */
+/** Pressable avec un léger effet de ressort au toucher (aucun si moins d'animations demandé). */
 export function PressableScale({ style, activeScale = 0.97, onPressIn, onPressOut, children, ...rest }: Props) {
+  const reduce = useReducedMotion();
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -20,7 +21,7 @@ export function PressableScale({ style, activeScale = 0.97, onPressIn, onPressOu
     <AnimatedPressable
       {...rest}
       onPressIn={(e) => {
-        scale.value = withSpring(activeScale, SPRING);
+        if (!reduce) scale.value = withSpring(activeScale, SPRING);
         onPressIn?.(e);
       }}
       onPressOut={(e) => {

@@ -5,9 +5,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DEMO_DATA, feedProducts, peekProducts } from '@/api/catalog';
 import { useRemoteCatalog } from '@/api/remoteCatalog';
-import { SectionHeader } from '@/components/SectionHeader';
+import { FeedHeader } from '@/components/feed/FeedHeader';
 import { LIMITED_DEAL_IDS } from '@/data/posters';
 import { colors, fonts, radii, spacing, typography } from '@/theme';
+import { accents } from '@/theme/accents';
 import type { Product } from '@/types';
 import { discountPercent, formatFCFA } from '@/utils/format';
 import { productImageUri } from '@/utils/images';
@@ -60,11 +61,8 @@ export function DealsRail() {
   if (products.length === 0) return null;
   return (
     <View style={styles.band}>
-      <SectionHeader
-        title="Promotions"
-        actionLabel="Voir tout"
-        onAction={() => router.push({ pathname: '/search', params: { promo: '1' } })}
-      />
+      <View style={styles.glow} />
+      <FeedHeader kicker="Bons plans" title="Promotions" serif light actionLabel="Voir toutes les promotions" onAction={() => router.push({ pathname: '/search', params: { promo: '1' } })} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -81,8 +79,10 @@ export function DealsRail() {
 }
 
 const styles = StyleSheet.create({
-  band: { backgroundColor: colors.backgroundAlt, paddingTop: spacing.lg, paddingBottom: spacing.lg },
-  card: { width: CARD, borderRadius: radii.md, backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  // Bande sombre : un contraste fort entre les affiches et la grille.
+  band: { backgroundColor: accents.night, paddingTop: spacing.xl, paddingBottom: spacing.xl, overflow: 'hidden' },
+  glow: { position: 'absolute', right: -80, top: -90, width: 240, height: 240, borderRadius: 120, backgroundColor: 'rgba(201,150,46,0.16)' },
+  card: { width: CARD, borderRadius: radii.lg, backgroundColor: colors.surface, overflow: 'hidden' },
   imageWrap: { width: CARD, height: CARD, backgroundColor: colors.field },
   body: { padding: 10, gap: 4 },
   name: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.text },

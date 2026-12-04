@@ -32,7 +32,7 @@ export function GlassSurface({ style, borderRadius }: { style?: StyleProp<ViewSt
 
   return (
     <View style={shape}>
-      <BlurView intensity={60} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+      <BlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, styles.veil]} />
     </View>
   );

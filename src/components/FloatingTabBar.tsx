@@ -7,7 +7,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassSurface, glassBorder } from '@/components/GlassSurface';
-import { colors, fonts, gradients, layout, shadows } from '@/theme';
+import { colors, fonts, gradients, isDark, layout, shadows } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -30,6 +30,20 @@ export function useTabBarBottomOffset() {
 /** Espace à réserver en bas des listes pour qu'aucun contenu ne passe sous la barre. */
 export function useTabBarSpace() {
   return layout.tabBarHeight + useTabBarBottomOffset() + 20;
+}
+
+/** Icône d'onglet : se soulève légèrement quand l'onglet devient actif. */
+function TabIcon({ Icon, focused, color }: { Icon: LucideIcon; focused: boolean; color: string }) {
+  const lift = useSharedValue(focused ? 1 : 0);
+  useEffect(() => {
+    lift.value = withSpring(focused ? 1 : 0, SPRING);
+  }, [focused, lift]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * 1.5 }, { scale: 1 + lift.value * 0.08 }] }));
+  return (
+    <Animated.View style={style}>
+      <Icon size={23} strokeWidth={focused ? 2 : 1.6} color={color} />
+    </Animated.View>
+  );
 }
 
 /** Barre d'onglets flottante, translucide, avec pastille active animée. */
@@ -62,6 +76,13 @@ export function FloatingTabBar({
       accessibilityRole="tablist"
     >
       <GlassSurface borderRadius={layout.tabBarHeight / 2} />
+      {/* Reflet lumineux sur le haut du verre. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={isDark ? ['rgba(255,255,255,0.10)', 'rgba(255,255,255,0)'] : ['rgba(255,255,255,0.75)', 'rgba(255,255,255,0)']}
+        locations={[0, 0.55]}
+        style={[StyleSheet.absoluteFill, { borderRadius: layout.tabBarHeight / 2 }]}
+      />
       {barWidth > 0 && (
         <Animated.View style={[styles.pill, { width: tabWidth - PILL_INSET * 2 }, pillStyle]}>
           <LinearGradient
@@ -70,6 +91,8 @@ export function FloatingTabBar({
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
+          {/* Brillance de la pastille active. */}
+          <LinearGradient colors={['rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']} locations={[0, 0.6]} style={StyleSheet.absoluteFill} />
         </Animated.View>
       )}
 
@@ -99,7 +122,7 @@ export function FloatingTabBar({
             style={styles.tab}
           >
             <View>
-              <Icon size={23} strokeWidth={focused ? 2 : 1.6} color={color} />
+              <TabIcon Icon={Icon} focused={focused} color={color} />
               {badges?.[route.name] ? (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{badges[route.name] > 9 ? '9+' : badges[route.name]}</Text>
