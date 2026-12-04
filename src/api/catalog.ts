@@ -18,10 +18,10 @@ export const PAGE_SIZE = 10;
 
 /**
  * Catalogue de démonstration (affiches, offres, boutiques et produits d'exemple) affiché
- * avec les vraies boutiques. Il garde l'accueil rempli tant que le vrai catalogue est petit.
- * Pour le retirer le jour du lancement : EXPO_PUBLIC_DEMO_CATALOG=0 dans .env.local.
+ * avec les vraies boutiques. Désactivé par défaut (application et site en production) ; pour le voir
+ * en développement : EXPO_PUBLIC_DEMO_CATALOG=1 dans .env.local.
  */
-export const DEMO_DATA = !supabaseEnabled || process.env.EXPO_PUBLIC_DEMO_CATALOG !== '0';
+export const DEMO_DATA = !supabaseEnabled || process.env.EXPO_PUBLIC_DEMO_CATALOG === '1';
 
 /** Passer à `true` pour tester l'affichage des erreurs réseau. */
 const SIMULATE_FLAKY_NETWORK = false;

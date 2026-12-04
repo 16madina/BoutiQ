@@ -405,7 +405,8 @@ function ProductEditor({ store }: { store: SellerStore }) {
             onChange={(photos) => set({ photos })}
             error={err("photos")}
           />
-          {form.photos.length > 0 && (
+          {/* Assistant IA : affiché seulement quand le service est branché (pas de fonction « bientôt »). */}
+          {assistantEnabled && form.photos.length > 0 && (
             <Pressable
               onPress={runAssistant}
               style={styles.assist}
@@ -419,11 +420,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
                   la main.
                 </Text>
               </View>
-              {assist?.loading ? (
-                <ActivityIndicator color={colors.caramel} />
-              ) : !assistantEnabled ? (
-                <Text style={styles.soon}>Bientôt</Text>
-              ) : null}
+              {assist?.loading ? <ActivityIndicator color={colors.caramel} /> : null}
             </Pressable>
           )}
           {assist?.error ? (

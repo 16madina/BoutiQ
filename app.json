@@ -11,8 +11,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.boutiq.app",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "BoutiQ utilise vos photos pour votre profil, votre boutique, vos produits et la recherche par image.",
-        "NSCameraUsageDescription": "BoutiQ utilise l'appareil photo pour photographier vos produits et rechercher par image.",
+        "NSPhotoLibraryUsageDescription": "BoutiQ utilise vos photos pour votre profil, votre boutique et vos produits.",
+        "NSCameraUsageDescription": "BoutiQ utilise l’appareil photo pour photographier vos produits.",
         "NSFaceIDUsageDescription": "BoutiQ utilise Face ID pour déverrouiller l'application à votre place."
       },
       "usesAppleSignIn": true,
@@ -51,8 +51,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "BoutiQ utilise vos photos pour votre profil, votre boutique, vos produits et la recherche par image.",
-          "cameraPermission": "BoutiQ utilise l'appareil photo pour photographier vos produits et rechercher par image.",
+          "photosPermission": "BoutiQ utilise vos photos pour votre profil, votre boutique et vos produits.",
+          "cameraPermission": "BoutiQ utilise l’appareil photo pour photographier vos produits.",
           "microphonePermission": false
         }
       ],

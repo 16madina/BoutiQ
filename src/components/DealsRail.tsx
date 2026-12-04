@@ -34,7 +34,7 @@ function DealCard({ product }: { product: Product }) {
             <Text style={styles.badgeText}>-{percent}{' '}% de rabais</Text>
           </View>
         ) : null}
-        <Text style={styles.limited}>Offre à durée limitée</Text>
+        <Text style={styles.limited}>Promotion</Text>
         <Text style={[typography.price, styles.price]} numberOfLines={1}>
           {formatFCFA(product.price)}
         </Text>
@@ -48,7 +48,7 @@ function DealCard({ product }: { product: Product }) {
   );
 }
 
-/** Bande « Offres à durée limitée » : produits en promotion à faire défiler. */
+/** Bande « Promotions » : produits en promotion à faire défiler. */
 export function DealsRail() {
   // Les plus fortes remises des boutiques réelles (rien à afficher = bande masquée).
   const syncedAt = useRemoteCatalog((s) => s.syncedAt);
@@ -61,7 +61,7 @@ export function DealsRail() {
   return (
     <View style={styles.band}>
       <SectionHeader
-        title="Offres à durée limitée"
+        title="Promotions"
         actionLabel="Voir tout"
         onAction={() => router.push({ pathname: '/search', params: { promo: '1' } })}
       />

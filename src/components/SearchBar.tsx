@@ -1,25 +1,18 @@
-import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
-import { Camera, Search, X } from 'lucide-react-native';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { router } from "expo-router";
+import { Search, X } from "lucide-react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
-import { colors, fonts, radii, shadows, spacing } from '@/theme';
-import { haptics } from '@/utils/haptics';
+import { colors, fonts, radii, shadows, spacing } from "@/theme";
 
-export const SEARCH_PLACEHOLDER = 'Rechercher un produit, une boutique...';
-
-/** Ouvre la galerie puis la recherche visuelle (démo : produits de la même famille). */
-export async function startVisualSearch() {
-  haptics.light();
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    Alert.alert('Accès refusé', 'Autorisez l’accès à vos photos pour rechercher un produit par image.');
-    return;
-  }
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 });
-  if (result.canceled) return;
-  router.push({ pathname: '/search', params: { visual: '1' } });
-}
+export const SEARCH_PLACEHOLDER = "Rechercher un produit, une boutique...";
 
 interface Props {
   /** Mode bouton (accueil) : toute la barre ouvre l'écran de recherche. */
@@ -31,25 +24,20 @@ interface Props {
   style?: StyleProp<ViewStyle>;
 }
 
-export function SearchBar({ asButton, value, onChangeText, onSubmit, autoFocus, style }: Props) {
-  const camera = (
-    <Pressable
-      onPress={startVisualSearch}
-      hitSlop={10}
-      accessibilityRole="button"
-      accessibilityLabel="Rechercher par image"
-      style={({ pressed }) => [styles.iconRight, pressed && { opacity: 0.5 }]}
-    >
-      <Camera size={23} strokeWidth={1.6} color={colors.text} />
-    </Pressable>
-  );
-
+export function SearchBar({
+  asButton,
+  value,
+  onChangeText,
+  onSubmit,
+  autoFocus,
+  style,
+}: Props) {
   if (asButton) {
     return (
       <View style={[styles.bar, style]}>
         <Pressable
           style={styles.pressArea}
-          onPress={() => router.push('/search')}
+          onPress={() => router.push("/search")}
           accessibilityRole="search"
           accessibilityLabel={SEARCH_PLACEHOLDER}
         >
@@ -58,7 +46,6 @@ export function SearchBar({ asButton, value, onChangeText, onSubmit, autoFocus, 
             {SEARCH_PLACEHOLDER}
           </Text>
         </Pressable>
-        {camera}
       </View>
     );
   }
@@ -82,16 +69,14 @@ export function SearchBar({ asButton, value, onChangeText, onSubmit, autoFocus, 
       </View>
       {value ? (
         <Pressable
-          onPress={() => onChangeText?.('')}
+          onPress={() => onChangeText?.("")}
           hitSlop={10}
           accessibilityLabel="Effacer"
           style={[styles.iconRight, styles.clear]}
         >
           <X size={14} strokeWidth={2.5} color={colors.white} />
         </Pressable>
-      ) : (
-        camera
-      )}
+      ) : null}
     </View>
   );
 }
@@ -104,14 +89,37 @@ const styles = StyleSheet.create({
     backgroundColor: colors.field,
     borderWidth: 1,
     borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     ...shadows.soft,
   },
-  pressArea: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 18 },
-  placeholder: { flex: 1, fontFamily: fonts.regular, fontSize: 15.5, color: colors.textSecondary },
-  input: { flex: 1, height: '100%', fontFamily: fonts.regular, fontSize: 15.5, color: colors.text, padding: 0 },
-  iconRight: { paddingHorizontal: 18, height: '100%', justifyContent: 'center' },
+  pressArea: {
+    flex: 1,
+    height: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingLeft: 18,
+  },
+  placeholder: {
+    flex: 1,
+    fontFamily: fonts.regular,
+    fontSize: 15.5,
+    color: colors.textSecondary,
+  },
+  input: {
+    flex: 1,
+    height: "100%",
+    fontFamily: fonts.regular,
+    fontSize: 15.5,
+    color: colors.text,
+    padding: 0,
+  },
+  iconRight: {
+    paddingHorizontal: 18,
+    height: "100%",
+    justifyContent: "center",
+  },
   clear: {
     width: 22,
     height: 22,
@@ -119,6 +127,6 @@ const styles = StyleSheet.create({
     marginRight: 16,
     borderRadius: 11,
     backgroundColor: colors.sand,
-    alignItems: 'center',
+    alignItems: "center",
   },
 });

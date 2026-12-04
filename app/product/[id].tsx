@@ -93,6 +93,23 @@ function priceParts(value: number): [string, string] {
   return [text.slice(0, cut).trim(), "FCFA"];
 }
 
+type Method = "online" | "cash_on_delivery" | "mobile_money";
+const ALL_METHODS: Method[] = ["online", "cash_on_delivery", "mobile_money"];
+
+/** Modes de paiement réellement acceptés par la boutique (réglage du vendeur). */
+function paymentText(methods?: Method[]) {
+  const m = methods?.length ? methods : ALL_METHODS;
+  const parts = [
+    m.includes("online") && "Mobile Money en ligne",
+    m.includes("cash_on_delivery") && "espèces à la livraison",
+    m.includes("mobile_money") && "Mobile Money à la livraison",
+  ].filter(Boolean) as string[];
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} ou ${parts[parts.length - 1]}` : parts[0];
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+const paymentTitle = (methods?: Method[]) =>
+  (methods?.length ? methods : ALL_METHODS).includes("online") ? "Paiement protégé" : "Paiement à la livraison";
+
 function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
   return (
     <View style={{ flexDirection: "row", gap: 1 }}>
@@ -752,10 +769,8 @@ export default function ProductScreen() {
               <ShieldCheck size={20} strokeWidth={1.6} color={colors.cognac} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.infoTitle}>Paiement protégé</Text>
-              <Text style={styles.infoText}>
-                Mobile Money, carte bancaire ou à la livraison
-              </Text>
+              <Text style={styles.infoTitle}>{paymentTitle(store?.paymentMethods)}</Text>
+              <Text style={styles.infoText}>{paymentText(store?.paymentMethods)}</Text>
             </View>
           </View>
         </View>
