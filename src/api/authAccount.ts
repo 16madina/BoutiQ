@@ -7,7 +7,7 @@ import { removeImages } from '@/lib/media';
 import { currentUser, ensureSession } from '@/lib/session';
 import { LEGAL_UPDATED } from '@/config/legal';
 import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/store/useAuth';
+import { authHydrated, useAuth } from '@/store/useAuth';
 import { useProfile } from '@/store/useProfile';
 import { useSeller } from '@/store/useSeller';
 import { useSettings } from '@/store/useSettings';
@@ -33,6 +33,7 @@ function message(error: { code?: string; message?: string; status?: number }): s
     return 'Un compte existe déjà avec cet e-mail. Touchez « J’ai déjà un compte » pour vous connecter.';
   if (code === 'invalid_credentials' || text.includes('invalid login')) return 'E-mail ou mot de passe incorrect.';
   if (code === 'email_not_confirmed' || text.includes('not confirmed')) return 'Confirmez d’abord votre e-mail : ouvrez le message reçu et touchez le lien.';
+  if (code === 'weak_password' && /pwned|leak|breach/.test(text)) return 'Ce mot de passe est trop connu (il circule sur Internet). Choisissez-en un autre.';
   if (code === 'weak_password' || text.includes('password')) return `Choisissez un mot de passe d’au moins ${MIN_PASSWORD} caractères.`;
   if (code === 'over_email_send_rate_limit' || error.status === 429 || text.includes('rate limit'))
     return 'Trop de demandes en peu de temps. Réessayez dans quelques minutes.';
@@ -90,6 +91,63 @@ export async function resendConfirmation(email: string) {
   if (error) throw new Error(message(error));
 }
 
+const RESET_ERRORS: Record<string, string> = {
+  invalid_email: 'Entrez une adresse e-mail valide.',
+  email_not_configured: 'L’envoi d’e-mails n’est pas encore activé. Contactez l’équipe BoutiQ.',
+  too_soon: 'Un lien vient de partir. Attendez une minute avant d’en demander un autre.',
+  too_many: 'Trop de demandes. Réessayez dans une heure.',
+  send_failed: 'L’e-mail n’a pas pu partir. Réessayez dans quelques minutes.',
+};
+
+/** « Mot de passe oublié » : envoie un lien pour choisir un nouveau mot de passe (même réponse si l'adresse est inconnue). */
+export async function requestPasswordReset(email: string) {
+  if (!supabase) throw new Error('Connexion indisponible.');
+  const { data, error } = await supabase.functions.invoke('send-password-reset', { body: { email: clean(email) } });
+  let payload = data as { ok?: boolean; error?: string } | null;
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    payload = context && typeof context.json === 'function' ? await context.json().catch(() => null) : null;
+  }
+  if (!payload?.ok) throw new Error(RESET_ERRORS[payload?.error ?? ''] ?? 'Envoi impossible. Vérifiez votre connexion et réessayez.');
+}
+
+/**
+ * Lien reçu par e-mail : ouvre la session de récupération contenue dans l'adresse.
+ * Renvoie l'e-mail du compte, ou lève une erreur si le lien est expiré ou déjà utilisé.
+ */
+export async function openRecoveryLink(url: string): Promise<string> {
+  if (!supabase) throw new Error('Connexion indisponible.');
+  const p = new URLSearchParams();
+  const [, query = ''] = url.split('?');
+  const [, hash = ''] = url.split('#');
+  for (const part of [query.split('#')[0], hash]) new URLSearchParams(part).forEach((v, k) => p.set(k, v));
+  if (p.get('error') || p.get('error_code')) throw new Error('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.');
+  const access = p.get('access_token');
+  const refresh = p.get('refresh_token');
+  if (access && refresh) {
+    const { data, error } = await supabase.auth.setSession({ access_token: access, refresh_token: refresh });
+    if (error || !data.user?.email) throw new Error('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.');
+    return data.user.email;
+  }
+  // Page rechargée après ouverture du lien : la session est déjà là.
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (user?.email && !user.is_anonymous) return user.email;
+  throw new Error('Lien incomplet. Ouvrez à nouveau le lien reçu par e-mail.');
+}
+
+/** Enregistre le nouveau mot de passe puis connecte la personne sur cet appareil. */
+export async function setNewPassword(password: string) {
+  if (!supabase) throw new Error('Connexion indisponible.');
+  const { data, error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    if (error.code === 'same_password') throw new Error('Choisissez un mot de passe différent de l’ancien.');
+    throw new Error(message(error));
+  }
+  if (data.user) remember(data.user);
+  await Promise.allSettled([pullSellerData(), pullProfile(), pullShopData(), useBlocks.getState().refresh()]);
+}
+
 /** Ouvre un compte existant (nouveau téléphone, réinstallation). */
 export async function signInWithEmail(email: string, password: string) {
   if (!supabase) throw new Error('Connexion indisponible.');
@@ -105,15 +163,48 @@ export async function signInWithEmail(email: string, password: string) {
   await Promise.allSettled([pullSellerData(), pullProfile(), pullShopData(), useBlocks.getState().refresh()]);
 }
 
-/** Au démarrage : retrouve la connexion (par exemple après avoir confirmé l'e-mail hors de l'app). */
+/** Déconnexion volontaire en cours : l'événement SIGNED_OUT qui suit n'est pas une expiration. */
+let leaving = false;
+
+/** Ce que l'appareil garde du compte connecté (boutique, profil, panier, favoris). */
+function clearAccountData() {
+  // Produits pas encore envoyés : on garde la boutique, elle repartira après reconnexion au même compte.
+  if (!useSeller.getState().products.some((p) => p.sync && p.sync.state !== 'synced')) {
+    useSeller.setState({ store: null, details: null, products: [], storeViews: 0, space: 'buyer', productDraft: null });
+  }
+  useProfile.getState().update({ fullName: '', phone: '', city: '', address: '', avatar: undefined, memberSince: undefined });
+  useShop.setState({ cart: [], favorites: {}, followedStores: {}, promoCodes: {} });
+  useBlocks.setState({ remote: [] });
+}
+
+/**
+ * Le compte affiché sur l'appareil n'a plus de session en ligne (jeton expiré, mot de passe changé,
+ * déconnecté ailleurs) : l'appareil se déconnecte et le Profil demande de se reconnecter.
+ */
+export function expireLocalSession() {
+  if (!useAuth.getState().session) return;
+  clearAccountData();
+  useAuth.setState({ session: null, expired: true });
+}
+
+/**
+ * Au démarrage : retrouve la connexion (par exemple après avoir confirmé l'e-mail hors de l'app),
+ * ou déconnecte l'appareil si la session en ligne a disparu. Surveille ensuite les déconnexions.
+ */
 export async function restoreAccountSession() {
   if (!supabase) return;
+  await authHydrated();
   const { data } = await supabase.auth.getSession();
   const user = data.session?.user;
+  const known = useAuth.getState().session;
   if (user && !user.is_anonymous && (user.email || user.phone)) {
-    const known = useAuth.getState().session;
     if (known?.userId !== user.id || known.email !== (user.email ?? undefined)) remember(user);
+  } else if (known) {
+    expireLocalSession();
   }
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT' && !leaving) expireLocalSession();
+  });
 }
 
 /**
@@ -129,10 +220,13 @@ export async function signOutAccount() {
       if (useSeller.getState().products.some((p) => p.sync && p.sync.state !== 'synced')) {
         throw new Error('Des produits ne sont pas encore envoyés en ligne. Ouvrez « Produits » et envoyez-les avant de vous déconnecter.');
       }
-      await supabase.auth.signOut();
-      useSeller.setState({ store: null, details: null, products: [], storeViews: 0, space: 'buyer', productDraft: null });
-      useProfile.getState().update({ fullName: '', phone: '', city: '', address: '', avatar: undefined, memberSince: undefined });
-      useBlocks.setState({ remote: [] });
+      leaving = true;
+      try {
+        await supabase.auth.signOut();
+      } finally {
+        leaving = false;
+      }
+      clearAccountData();
     }
   }
   signOut();
@@ -167,6 +261,10 @@ export async function deleteAccount() {
     const { count } = await supabase.from('orders').select('id', { count: 'exact', head: true }).in('status', ['pending', 'confirmed', 'shipped']).or(mine);
     if (count) throw new Error('Vous avez des commandes en cours. Terminez-les ou annulez-les avant de supprimer votre compte.');
 
+    // Compte créé avec Apple : l'accès est révoqué chez Apple avant la suppression.
+    const { revokeAppleAccess } = await import('@/api/nativeAuth');
+    await revokeAppleAccess();
+
     // Photos envoyées en ligne (boutique, produits, profil) et pièce d'identité.
     const media = [
       ...products.flatMap((p) => p.photos.map((ph) => ph.remotePath)),
@@ -182,7 +280,9 @@ export async function deleteAccount() {
       if (error.code === 'P0001' && error.message) throw new Error(error.message);
       throw new Error('Suppression impossible pour le moment. Vérifiez votre connexion et réessayez.');
     }
+    leaving = true;
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    leaving = false;
     syncRemoteCatalog();
   }
   forgetEverything();

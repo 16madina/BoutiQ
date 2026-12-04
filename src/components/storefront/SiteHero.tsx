@@ -14,6 +14,7 @@ import { colors, fonts, radii, shadows, spacing } from '@/theme';
 import type { SiteStyle } from '@/types/storefront';
 import { formatCount } from '@/utils/format';
 import { haptics } from '@/utils/haptics';
+import { paymentSummary } from '@/utils/payment';
 
 /**
  * Vitrines « comme un site web » : barre d'annonce, en-tête avec logo et menu,
@@ -422,7 +423,7 @@ export function SiteHero({ sf, width, topInset, onContact, onShare, onExplore, o
       <View style={[styles.trust, { backgroundColor: band.bg, borderBottomColor: band.line }, (style === 'soft' || style === 'warm' || style === 'editorial') && { marginTop: 6 }]}>
         <Trust icon={Truck} title="Livraison" text={store.delivery} t={trustTheme} />
         <View style={[styles.trustDivider, { backgroundColor: band.line }]} />
-        <Trust icon={Wallet} title="Paiement" text="Mobile Money ou à la livraison" t={trustTheme} />
+        <Trust icon={Wallet} title="Paiement" text={paymentSummary(store.paymentMethods)} t={trustTheme} />
         {settings.contactPhone ? (
           <>
             <View style={[styles.trustDivider, { backgroundColor: band.line }]} />

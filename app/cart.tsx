@@ -11,6 +11,8 @@ import { useRemoteCatalog } from '@/api/remoteCatalog';
 import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { supabaseEnabled } from '@/lib/supabase';
+import { useAuth } from '@/store/useAuth';
 import { useSeller } from '@/store/useSeller';
 import { useShop } from '@/store/useShop';
 import { colors, fonts, radii, shadows, spacing, typography } from '@/theme';
@@ -25,6 +27,8 @@ const NOTE: Record<Exclude<CartGroupState, 'orderable'>, string> = {
 
 /** Panier : une commande par boutique, chaque vendeur livre lui-même. */
 export default function CartScreen() {
+  // Commander demande un compte : on le dit avant le formulaire, pas après.
+  const signedIn = useAuth((st) => !!st.session) || !supabaseEnabled;
   const insets = useSafeAreaInsets();
   const cart = useShop((s) => s.cart);
   const setQuantity = useShop((s) => s.setQuantity);
@@ -129,7 +133,14 @@ export default function CartScreen() {
               </View>
               <Text style={[typography.price, { fontSize: 20 }]}>{formatFCFA(total)}</Text>
             </View>
-            <PrimaryButton label="Commander" onPress={() => router.push('/checkout')} disabled={orderable.length === 0} variant="caramel" style={{ height: 56 }} />
+            {signedIn ? null : <Text style={[typography.caption, { textAlign: 'center' }]}>Un compte est nécessaire pour commander. Votre panier est gardé.</Text>}
+            <PrimaryButton
+              label={signedIn ? 'Commander' : 'Se connecter pour commander'}
+              onPress={() => (signedIn ? router.push('/checkout') : router.push({ pathname: '/auth', params: { next: '/checkout' } }))}
+              disabled={orderable.length === 0}
+              variant="caramel"
+              style={{ height: 56 }}
+            />
           </View>
         </>
       )}

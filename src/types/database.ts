@@ -644,6 +644,7 @@ export type Database = {
       open_conversation: { Args: { p_store_id: string }; Returns: string };
       send_message: { Args: { p_conversation_id: string; p_body: string }; Returns: string };
       is_slug_available: { Args: { p_slug: string }; Returns: boolean };
+      set_product_images: { Args: { p_product_id: string; p_images: Json }; Returns: undefined };
       place_order: {
         Args: {
           p_delivery: Json;

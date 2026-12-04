@@ -14,10 +14,11 @@ import { randomUUID } from 'expo-crypto';
 import { syncRemoteCatalog } from '@/api/remoteCatalog';
 import { resolveOwnSettings } from '@/api/storefront';
 import { removeImages, uploadImage } from '@/lib/media';
-import { ensureSession } from '@/lib/session';
+import { ensureSession, SESSION_EXPIRED } from '@/lib/session';
 import { storeMediaUrl, supabase } from '@/lib/supabase';
 import { normalizeTemplateId } from '@/storefront/templates';
 import { useSeller } from '@/store/useSeller';
+import { freeSlugOnline } from '@/utils/slug';
 import type { CategoryId } from '@/types';
 import type { Json } from '@/types/database';
 import type { LocalImage, ProductStatus, ProductVariant, SellerProduct, SellerStore } from '@/types/seller';
@@ -57,6 +58,9 @@ export function toSyncError(e: unknown): SyncError {
   if (err?.code === '23514' || err?.code === '22P02') {
     return new SyncError('Une information n’est pas valide (nom, prix ou ancien prix). Vérifiez puis réessayez.', 'invalid');
   }
+  // Message écrit pour le vendeur par le serveur (e-mail à vérifier, numéro verrouillé…) : affiché tel quel.
+  if (err?.code === 'P0001' && /\s/.test(msg) && msg.length < 200) return new SyncError(msg, 'invalid');
+  if (msg === SESSION_EXPIRED) return new SyncError(msg, 'auth');
   if (err?.code === '42501' || /row-level security|permission/i.test(msg)) {
     return new SyncError('Vous ne pouvez modifier que les produits de votre boutique.', 'forbidden');
   }
@@ -108,24 +112,33 @@ export async function ensureRemoteStore(): Promise<string> {
   const user = await ensureSession();
   const existing = ok(await sb.from('stores').select('id').eq('owner_id', user.id).maybeSingle());
   let storeId = existing?.id;
-  if (!storeId) {
-    const created = ok(
-      await sb
-        .from('stores')
-        .insert({
-          slug: store.slug,
-          name: store.name.trim(),
-          description: store.description.slice(0, 280),
-          city: store.city,
-          country: store.country,
-          category: store.categoryId,
-          ...(store.paymentMethods?.length ? { payment_methods: store.paymentMethods } : {}),
-        })
-        .select('id')
-        .single(),
-    );
-    storeId = created!.id;
+  let slug = store.slug;
+  for (let attempt = 0; !storeId && attempt < 2; attempt++) {
+    const res = await sb
+      .from('stores')
+      .insert({
+        slug,
+        name: store.name.trim(),
+        description: store.description.slice(0, 280),
+        city: store.city,
+        country: store.country,
+        category: store.categoryId,
+        ...(store.paymentMethods?.length ? { payment_methods: store.paymentMethods } : {}),
+      })
+      .select('id')
+      .single();
+    // Adresse prise entre-temps par une autre boutique : une variante libre, tant que rien n'est en ligne.
+    const err = res.error as { code?: string; message?: string } | null;
+    if (err?.code === '23505' && /slug/i.test(err.message ?? '') && attempt === 0) {
+      const free = await freeSlugOnline(slug);
+      if (!free) throw err;
+      slug = free;
+      seller().updateStore({ slug });
+      continue;
+    }
+    storeId = ok(res)!.id;
   }
+  if (!storeId) throw new SyncError('Création de la boutique impossible. Réessayez.', 'unknown');
   seller().updateStore({ remoteId: storeId });
   // Réglages de vitrine, collections, logo, bannière : en complément, sans bloquer la publication.
   await syncStoreExtras(storeId).catch(() => {});
@@ -161,6 +174,46 @@ export async function syncStoreInfo() {
   syncRemoteCatalog();
 }
 
+/**
+ * Envoie en ligne les modifications de la boutique (infos, vitrine, collections, photos).
+ * Sans réseau, elles sont marquées « à renvoyer » et repartent toutes seules (retryPendingStoreSync).
+ * Lève une SyncError au message clair ; « offline » signifie que la modification est gardée.
+ */
+export async function pushStoreChanges(): Promise<void> {
+  const { store } = seller();
+  if (!store || !supabase) return;
+  try {
+    if (!store.remoteId) {
+      await withRetry(() => ensureRemoteStore());
+    } else {
+      await withRetry(() => syncStoreInfo());
+      await withRetry(() => syncStoreExtras(store.remoteId!));
+    }
+    seller().updateStore({ pendingSync: false });
+  } catch (e) {
+    const err = toSyncError(e);
+    if (err.kind === 'offline') seller().updateStore({ pendingSync: true });
+    throw err;
+  }
+}
+
+let retrying = false;
+/** Au démarrage et au retour dans l'app : renvoie ce qui n'a pas pu partir (boutique pas encore en ligne, modifications). */
+export async function retryPendingStoreSync() {
+  const { store } = seller();
+  if (retrying || !store || !supabase || (store.remoteId && !store.pendingSync)) return;
+  const { data } = await supabase.auth.getSession();
+  if (!data.session || data.session.user.is_anonymous) return;
+  retrying = true;
+  try {
+    await pushStoreChanges();
+  } catch {
+    // Toujours hors ligne : nouvel essai à la prochaine ouverture.
+  } finally {
+    retrying = false;
+  }
+}
+
 async function uploadIfLocal(img: LocalImage | undefined, folder: string, maxSide: number) {
   if (!img || img.remotePath) return img;
   try {
@@ -189,7 +242,8 @@ export async function syncStoreExtras(storeId: string) {
   if (banner?.remotePath) patch.banner_path = banner.remotePath;
   if (Object.keys(patch).length) ok(await sb.from('stores').update(patch).eq('id', storeId));
 
-  // Mêmes réglages que la vitrine affichée sur l'appareil (modèle conseillé si rien n'est choisi).
+  // Mêmes réglages que la vitrine affichée sur l'appareil (modèle conseillé si rien n'est choisi),
+  // y compris le numéro du bouton « Contacter » (WhatsApp du vendeur).
   const sf = resolveOwnSettings(store, details);
   ok(
     await sb.from('storefront_settings').upsert({
@@ -198,12 +252,21 @@ export async function syncStoreExtras(storeId: string) {
       accent_color: sf.accentColor,
       tagline: sf.tagline?.slice(0, 60) || null,
       promo_message: sf.promoMessage?.slice(0, 80) || null,
+      contact_phone: sf.contactPhone || null,
       hero_paths: slides.slice(1).map((s) => s?.remotePath).filter((p): p is string => !!p),
     }),
   );
 
+  // Produits mis en avant, dans l'ordre choisi (seuls ceux déjà en ligne).
+  const featured = sf.featuredProductIds.filter((pid) => UUID.test(pid) && seller().products.some((p) => p.id === pid && p.sync?.state === 'synced'));
+  ok(await sb.from('products').update({ featured_position: null }).eq('store_id', storeId).not('featured_position', 'is', null));
+  for (const [position, pid] of featured.entries()) {
+    ok(await sb.from('products').update({ featured_position: position }).eq('id', pid).eq('store_id', storeId));
+  }
+
   // Informations privées du vendeur (jamais affichées) : utiles à la vérification.
-  if (details && details.fullName.trim().length >= 3 && details.phone) {
+  // Verrouillées en ligne une fois la boutique vérifiée (numéros de retrait) : plus envoyées ensuite.
+  if (details && details.fullName.trim().length >= 3 && details.phone && store.status !== 'verified') {
     await sb.from('seller_details').upsert({
       store_id: storeId,
       full_name: details.fullName.trim(),
@@ -215,17 +278,26 @@ export async function syncStoreExtras(storeId: string) {
   }
 }
 
+/** Collections : ajout, renommage, ordre et suppression reproduits en ligne. */
 async function syncCollections(storeId: string, store: SellerStore) {
   const sb = client();
+  const remote = ok(await sb.from('store_collections').select('id, name, position').eq('store_id', storeId)) ?? [];
+  const keep = new Set(store.collections.map((c) => c.remoteId).filter(Boolean));
+  // Supprimées sur le téléphone : supprimées en ligne (les produits restent, sans collection).
+  const removed = remote.filter((r) => !keep.has(r.id)).map((r) => r.id);
+  if (removed.length) ok(await sb.from('store_collections').delete().in('id', removed));
   const result = [];
   for (const [position, c] of store.collections.entries()) {
-    if (c.remoteId) {
+    const name = c.name.slice(0, 24);
+    const current = c.remoteId ? remote.find((r) => r.id === c.remoteId) : undefined;
+    if (current) {
+      if (current.name !== name || current.position !== position) {
+        ok(await sb.from('store_collections').update({ name, position }).eq('id', current.id));
+      }
       result.push(c);
       continue;
     }
-    const row = ok(
-      await sb.from('store_collections').upsert({ store_id: storeId, name: c.name.slice(0, 24), position }, { onConflict: 'store_id,name' }).select('id').single(),
-    );
+    const row = ok(await sb.from('store_collections').upsert({ store_id: storeId, name, position }, { onConflict: 'store_id,name' }).select('id').single());
     result.push({ ...c, remoteId: row!.id });
   }
   return result;
@@ -307,17 +379,10 @@ export async function syncProduct(productId: string): Promise<string> {
     }
 
     // 3. Photos du produit, dans l'ordre choisi.
+    // Remplacées en une seule transaction : une coupure ne laisse jamais le produit sans photo.
     const before = (ok(await sb.from('product_images').select('path').eq('product_id', id)) ?? []).map((r) => r.path);
-    await withRetry(async () => ok(await sb.from('product_images').delete().eq('product_id', id)));
-    if (photos.length) {
-      await withRetry(async () =>
-        ok(
-          await sb.from('product_images').insert(
-            photos.slice(0, 6).map((ph, position) => ({ product_id: id, path: ph.remotePath!, width: ph.width, height: ph.height, position })),
-          ),
-        ),
-      );
-    }
+    const images = photos.slice(0, 6).map((ph) => ({ path: ph.remotePath!, width: Math.round(ph.width), height: Math.round(ph.height) }));
+    await withRetry(async () => ok(await sb.rpc('set_product_images', { p_product_id: id, p_images: images })));
     const kept = new Set(photos.map((ph) => ph.remotePath));
     await removeImages(before.filter((path) => !kept.has(path))).catch(() => {});
 
@@ -434,7 +499,7 @@ export async function pullSellerData(): Promise<number> {
               promoMessage: settings.promo_message ?? undefined,
             }
           : undefined,
-        status: remoteStore.status === 'suspended' ? 'rejected' : remoteStore.status,
+        status: remoteStore.status,
         rejectionReason: remoteStore.rejection_reason ?? undefined,
         createdAt: remoteStore.created_at,
       };
@@ -447,7 +512,7 @@ export async function pullSellerData(): Promise<number> {
               ...st.store,
               remoteId: remoteStore.id,
               collections,
-              status: remoteStore.status === 'suspended' ? 'rejected' : remoteStore.status,
+              status: remoteStore.status,
               rejectionReason: remoteStore.rejection_reason ?? undefined,
             },
           }
@@ -509,8 +574,16 @@ export async function submitForReviewOnline() {
       ok(await sb.from('seller_details').update({ id_document_path: uploaded.remotePath }).eq('store_id', storeId));
     }
     const status = ok(await sb.rpc('submit_store_for_review', { p_store_id: storeId })) ?? 'pending_review';
+    if (status === 'suspended') {
+      useSeller.setState((st) => (st.store ? { store: { ...st.store, status } } : st));
+      throw new SyncError('Votre boutique est suspendue : elle ne peut pas être renvoyée en vérification. Contactez le support BoutiQ.', 'forbidden');
+    }
+    if (status === 'verified') {
+      useSeller.setState((st) => (st.store ? { store: { ...st.store, status } } : st));
+      return status;
+    }
     useSeller.setState((st) =>
-      st.store ? { store: { ...st.store, status: status === 'suspended' ? 'rejected' : status, submittedAt: new Date().toISOString(), rejectionReason: undefined } } : st,
+      st.store ? { store: { ...st.store, status, submittedAt: new Date().toISOString(), rejectionReason: undefined } } : st,
     );
     return status;
   } catch (e) {

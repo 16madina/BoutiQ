@@ -31,6 +31,8 @@ export interface Session {
 
 interface AuthState {
   session: Session | null;
+  /** Vrai quand l'appareil a été déconnecté parce que la session en ligne n'existait plus. */
+  expired: boolean;
   /** Lève une erreur avec un message simple si l'envoi échoue. */
   requestOtp: (phone: string) => Promise<void>;
   verifyOtp: (phone: string, code: string) => Promise<boolean>;
@@ -47,6 +49,7 @@ export const useAuth = create<AuthState>()(
   persist(
     (set) => ({
       session: null,
+      expired: false,
       requestOtp: async (phone) => {
         if (AUTH_DEMO_MODE || !supabase) {
           await wait(700);
@@ -68,16 +71,27 @@ export const useAuth = create<AuthState>()(
         }
         const { data, error } = await supabase.auth.verifyOtp({ phone: e164(phone), token: code, type: linking ? 'phone_change' : 'sms' });
         if (error || !data.user) return false;
-        set({ session: { userId: data.user.id, phone, signedInAt: new Date().toISOString() } });
+        set({ session: { userId: data.user.id, phone, signedInAt: new Date().toISOString() }, expired: false });
         return true;
       },
-      setSession: (session) => set({ session }),
+      setSession: (session) => set(session ? { session, expired: false } : { session }),
       // Session locale seulement ; la vraie déconnexion d'un compte est dans src/api/authAccount.ts.
       signOut: () => set({ session: null }),
     }),
     { name: 'mymarket-auth', storage: deviceStorage },
   ),
 );
+
+/** Attend que la session enregistrée sur l'appareil soit relue (stockage asynchrone sur téléphone). */
+export function authHydrated(): Promise<void> {
+  if (useAuth.persist.hasHydrated()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = useAuth.persist.onFinishHydration(() => {
+      stop();
+      resolve();
+    });
+  });
+}
 
 /** Tous les pays du monde (indicatifs) : voir src/data/countries.ts. */
 export { COUNTRIES } from '@/data/countries';

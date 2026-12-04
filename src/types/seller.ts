@@ -8,7 +8,7 @@ import type { StorefrontSettings, StorefrontTemplateId } from '@/types/storefron
  * Seul un administrateur fait passer une boutique en « verified »
  * (voir supabase/migrations : la colonne n'est pas modifiable par le vendeur).
  */
-export type VerificationStatus = 'draft' | 'pending_review' | 'verified' | 'rejected';
+export type VerificationStatus = 'draft' | 'pending_review' | 'verified' | 'rejected' | 'suspended';
 
 export interface LocalImage {
   uri: string;
@@ -29,6 +29,8 @@ export interface SellerStore {
   id: string;
   /** Identifiant de la boutique dans Supabase (créée au premier enregistrement en ligne). */
   remoteId?: string;
+  /** Modifications gardées sur le téléphone faute de réseau : renvoyées automatiquement. */
+  pendingSync?: boolean;
   slug: string;
   name: string;
   description: string;

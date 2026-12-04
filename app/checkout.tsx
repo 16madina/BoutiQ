@@ -54,6 +54,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { PayChannelPicker } from "@/components/PayChannelPicker";
 import { FormField } from "@/components/seller/FormField";
+import { supabaseEnabled } from "@/lib/supabase";
 import { useAuth } from "@/store/useAuth";
 import { useProfile } from "@/store/useProfile";
 import { useSeller } from "@/store/useSeller";
@@ -389,6 +390,10 @@ export default function CheckoutScreen() {
 
   // E-mail pas encore vérifié : la commande est refusée (le serveur le vérifie aussi).
   const unverified = useAccountStatus((s) => s.status?.emailVerified === false);
+  // Pas de compte (ou session expirée) : on envoie vers la connexion, le panier reste.
+  const signedIn = useAuth((s) => !!s.session) || !supabaseEnabled;
+  const signIn = () =>
+    router.push({ pathname: "/auth", params: { next: "/checkout" } });
   const errors = {
     verified: unverified
       ? "Vérifiez d’abord votre adresse e-mail : Profil → « Vérifier mon e-mail »."
@@ -693,7 +698,21 @@ export default function CheckoutScreen() {
         }}
         keyboardShouldPersistTaps="handled"
       >
-        {unverified ? (
+        {!signedIn ? (
+          <View style={styles.methodNote}>
+            <TriangleAlert size={16} color={colors.cognac} strokeWidth={2} />
+            <Text style={styles.methodNoteText}>
+              Connectez-vous pour commander. Votre panier est gardé.{" "}
+              <Text
+                style={{ fontFamily: fonts.semibold, color: colors.cognac }}
+                onPress={signIn}
+                accessibilityRole="button"
+              >
+                Se connecter ›
+              </Text>
+            </Text>
+          </View>
+        ) : unverified ? (
           <View style={styles.methodNote}>
             <TriangleAlert size={16} color={colors.cognac} strokeWidth={2} />
             <Text style={styles.methodNoteText}>
@@ -1215,7 +1234,9 @@ export default function CheckoutScreen() {
         ) : null}
         <PrimaryButton
           label={
-            busy
+            !signedIn
+              ? "Se connecter pour commander"
+              : busy
               ? "Envoi de la commande…"
               : mixed
                 ? `Payer ${formatFCFA(nowAmount)} et commander`
@@ -1223,7 +1244,7 @@ export default function CheckoutScreen() {
                   ? `Payer ${formatFCFA(grand)}`
                   : `Confirmer la commande · ${formatFCFA(grand)}`
           }
-          onPress={confirm}
+          onPress={signedIn ? confirm : signIn}
           disabled={busy}
           variant="caramel"
           style={{ height: 58 }}

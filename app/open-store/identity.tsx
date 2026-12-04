@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Check, Link2, TriangleAlert } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -10,7 +10,7 @@ import { OnboardingScaffold } from '@/components/seller/OnboardingScaffold';
 import { storeDisplayAddress } from '@/config/links';
 import { useSeller } from '@/store/useSeller';
 import { colors, fonts } from '@/theme';
-import { checkSlug, slugify, suggestSlug } from '@/utils/slug';
+import { checkSlug, freeSlugOnline, slugify, suggestSlug, useOnlineSlug, type SlugCheck } from '@/utils/slug';
 
 /** Étape 1 — Identité : nom, logo, bannière (maquette « Créer ma boutique »). */
 export default function IdentityStep() {
@@ -18,8 +18,24 @@ export default function IdentityStep() {
   const updateDraft = useSeller((s) => s.updateDraft);
   const [editSlug, setEditSlug] = useState(false);
 
-  const slugCheck = useMemo(() => checkSlug(draft.slug), [draft.slug]);
-  const canContinue = draft.name.trim().length >= 2 && slugCheck.ok;
+  const localCheck = useMemo(() => checkSlug(draft.slug), [draft.slug]);
+  // Adresse déjà prise par une autre boutique : vérifié en ligne.
+  const online = useOnlineSlug(draft.slug);
+  const slugCheck: SlugCheck =
+    localCheck.ok && online === 'taken' ? { ok: false, reason: 'Déjà prise : essayez une variante' } : localCheck;
+  const canContinue = draft.name.trim().length >= 2 && slugCheck.ok && online !== 'checking';
+
+  // Adresse proposée automatiquement (pas modifiée à la main) mais déjà prise : variante libre.
+  useEffect(() => {
+    if (online !== 'taken' || draft.slugEdited) return;
+    let alive = true;
+    freeSlugOnline(draft.slug).then((free) => {
+      if (alive && free && !useSeller.getState().draft.slugEdited) updateDraft({ slug: free });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [online, draft.slug, draft.slugEdited, updateDraft]);
 
   const onName = (name: string) => {
     const patch: Partial<typeof draft> = { name };

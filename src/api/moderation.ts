@@ -81,8 +81,11 @@ export async function fetchStoresToReview(status: ReviewStatus): Promise<ReviewS
   }));
 }
 
-/** Approuve (« verified ») ou refuse (« rejected », motif obligatoire) une boutique. */
-export async function reviewStore(storeId: string, decision: 'verified' | 'rejected', reason?: string) {
+/**
+ * Approuve ou réactive (« verified »), refuse une demande (« rejected ») ou suspend (« suspended »)
+ * une boutique ; motif obligatoire pour un refus ou une suspension. Le serveur vérifie l'état de départ.
+ */
+export async function reviewStore(storeId: string, decision: 'verified' | 'rejected' | 'suspended', reason?: string) {
   if (!supabase) throw new Error('Supabase non configuré');
   ok(await supabase.rpc('admin_review_store', { p_store_id: storeId, p_decision: decision, p_reason: reason }));
   syncRemoteCatalog();

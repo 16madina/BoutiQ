@@ -74,6 +74,8 @@ function StoresModeration({ sectionSwitch }: { sectionSwitch: React.ReactElement
   const [refreshing, setRefreshing] = useState(false);
   const [approving, setApproving] = useState<ReviewStore | null>(null);
   const [rejecting, setRejecting] = useState<ReviewStore | null>(null);
+  // Même fenêtre de motif pour un refus (demande en attente) ou une suspension (boutique vérifiée).
+  const [rejectKind, setRejectKind] = useState<'rejected' | 'suspended'>('rejected');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -93,7 +95,7 @@ function StoresModeration({ sectionSwitch }: { sectionSwitch: React.ReactElement
     }, [load, filter]),
   );
 
-  const decide = async (store: ReviewStore, decision: 'verified' | 'rejected', why?: string) => {
+  const decide = async (store: ReviewStore, decision: 'verified' | 'rejected' | 'suspended', why?: string) => {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -221,18 +223,41 @@ function StoresModeration({ sectionSwitch }: { sectionSwitch: React.ReactElement
                 ) : null}
               </View>
 
-              {item.status !== 'verified' && (
+              {item.status === 'pending_review' && (
                 <View style={styles.actions}>
-                  {item.status === 'pending_review' && (
-                    <PrimaryButton label="Refuser" variant="light" onPress={() => setRejecting(item)} style={{ flex: 1, height: 48 }} />
-                  )}
+                  <PrimaryButton
+                    label="Refuser"
+                    variant="light"
+                    onPress={() => {
+                      setRejectKind('rejected');
+                      setRejecting(item);
+                    }}
+                    style={{ flex: 1, height: 48 }}
+                  />
                   <PrimaryButton label="Approuver" variant="caramel" onPress={() => setApproving(item)} style={{ flex: 1, height: 48 }} />
                 </View>
               )}
+              {item.status === 'suspended' && (
+                <View style={styles.actions}>
+                  <PrimaryButton label="Réactiver la boutique" variant="caramel" onPress={() => setApproving(item)} style={{ flex: 1, height: 48 }} />
+                </View>
+              )}
+              {item.status === 'rejected' && <Text style={styles.meta}>En attente d’une nouvelle demande du vendeur.</Text>}
               {item.status === 'verified' && (
-                <View style={styles.verified}>
-                  <BadgeCheck size={16} color={colors.success} strokeWidth={2} />
-                  <Text style={styles.verifiedText}>Boutique vérifiée</Text>
+                <View style={[styles.actions, { alignItems: 'center' }]}>
+                  <View style={[styles.verified, { flex: 1 }]}>
+                    <BadgeCheck size={16} color={colors.success} strokeWidth={2} />
+                    <Text style={styles.verifiedText}>Boutique vérifiée</Text>
+                  </View>
+                  <PrimaryButton
+                    label="Suspendre"
+                    variant="light"
+                    onPress={() => {
+                      setRejectKind('suspended');
+                      setRejecting(item);
+                    }}
+                    style={{ height: 44, paddingHorizontal: 18 }}
+                  />
                 </View>
               )}
             </View>
@@ -242,14 +267,14 @@ function StoresModeration({ sectionSwitch }: { sectionSwitch: React.ReactElement
 
       <StoreSheet
         visible={!!approving}
-        title="Approuver cette boutique ?"
+        title={approving?.status === 'suspended' ? 'Réactiver cette boutique ?' : 'Approuver cette boutique ?'}
         subtitle={approving ? `« ${approving.name} » pourra recevoir des commandes et apparaîtra dans tout BoutiQ.` : undefined}
         onClose={() => setApproving(null)}
       >
         <SheetAction
           icon={<Check size={18} color={colors.white} strokeWidth={2.4} />}
           tint={colors.success}
-          label={busy ? 'Un instant…' : 'Oui, approuver'}
+          label={busy ? 'Un instant…' : approving?.status === 'suspended' ? 'Oui, réactiver' : 'Oui, approuver'}
           onPress={() => approving && decide(approving, 'verified')}
         />
         <SheetAction icon={<X size={18} color={colors.cognac} strokeWidth={2} />} label="Annuler" onPress={() => setApproving(null)} />
@@ -257,20 +282,24 @@ function StoresModeration({ sectionSwitch }: { sectionSwitch: React.ReactElement
 
       <StoreSheet
         visible={!!rejecting}
-        title="Refuser cette boutique"
-        subtitle="Le vendeur lira ce motif et pourra corriger puis renvoyer sa demande."
+        title={rejectKind === 'suspended' ? 'Suspendre cette boutique' : 'Refuser cette boutique'}
+        subtitle={
+          rejectKind === 'suspended'
+            ? 'La boutique et ses produits disparaissent de BoutiQ, ventes et retraits bloqués. Le vendeur lira ce motif.'
+            : 'Le vendeur lira ce motif et pourra corriger puis renvoyer sa demande.'
+        }
         onClose={() => setRejecting(null)}
         footer={
           <PrimaryButton
-            label={busy ? 'Un instant…' : 'Envoyer le refus'}
-            onPress={() => rejecting && decide(rejecting, 'rejected', reason.trim())}
+            label={busy ? 'Un instant…' : rejectKind === 'suspended' ? 'Suspendre la boutique' : 'Envoyer le refus'}
+            onPress={() => rejecting && decide(rejecting, rejectKind, reason.trim())}
             disabled={busy || reason.trim().length < 5}
             style={{ height: 54 }}
           />
         }
       >
         <FormField
-          label="Motif du refus"
+          label={rejectKind === 'suspended' ? 'Motif de la suspension' : 'Motif du refus'}
           value={reason}
           onChangeText={(t) => setReason(t.slice(0, 280))}
           placeholder="Ex. La pièce d’identité est illisible."

@@ -12,6 +12,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
@@ -23,6 +24,7 @@ import { colors, isDark } from '@/theme';
 import { isPhonePreview, PREVIEW_INSETS } from '@/utils/devicePreview';
 import { useShop } from '@/store/useShop';
 import { restoreAccountSession } from '@/api/authAccount';
+import { retryPendingStoreSync } from '@/api/sellerSync';
 import { AnimatedSplash } from '@/components/AnimatedSplash';
 import { AppLock } from '@/components/AppLock';
 import { needsOnboarding, refreshAccountStatus } from '@/api/accountStatus';
@@ -59,7 +61,18 @@ export default function RootLayout() {
     });
     startShopSync();
     // Compte confirmé hors de l'app (lien reçu par e-mail) : la connexion est retrouvée au démarrage.
-    restoreAccountSession().catch(() => {});
+    // Lien « Mot de passe oublié » renvoyé sur la page d'accueil du site (adresse de retour non autorisée) :
+    // on rejoint la page « Nouveau mot de passe » avec les jetons.
+    if (Platform.OS === 'web' && /type=recovery/.test(window.location.hash) && window.location.pathname !== '/nouveau-mot-de-passe') {
+      window.location.replace(`/nouveau-mot-de-passe${window.location.hash}`);
+    }
+    // Puis : boutique ou modifications restées sur le téléphone faute de réseau, renvoyées (aussi au retour dans l'app).
+    restoreAccountSession()
+      .catch(() => {})
+      .then(() => retryPendingStoreSync());
+    AppState.addEventListener('change', (state) => {
+      if (state === 'active') retryPendingStoreSync().catch(() => {});
+    });
     // Notifications push : ce téléphone est enregistré pour recevoir « Nouvelle commande ».
     startPush();
   }, []);
@@ -105,6 +118,7 @@ export default function RootLayout() {
         <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
         <Stack.Screen name="inscription" options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="verifier-email" options={{ animation: 'fade' }} />
+        <Stack.Screen name="nouveau-mot-de-passe" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="moderation-ads" />
         <Stack.Screen name="admin/index" />
         <Stack.Screen name="admin/users" />
@@ -159,7 +173,7 @@ function SignupGate() {
     }
     refreshAccountStatus()
       .then((status) => {
-        if (needsOnboarding(status) && !['/inscription', '/verifier-email', '/auth-callback'].includes(pathname)) {
+        if (needsOnboarding(status) && !['/inscription', '/verifier-email', '/auth-callback', '/nouveau-mot-de-passe'].includes(pathname)) {
           router.push('/inscription');
         }
       })

@@ -101,6 +101,32 @@ async function appleNative(consent: boolean) {
   return true;
 }
 
+/**
+ * Suppression du compte (règle App Store 5.1.1(v)) : l'accès donné à BoutiQ chez Apple est révoqué.
+ * Apple redemande Face ID pour fournir un code d'autorisation frais, que le serveur échange puis révoque.
+ * Sans fenêtre Apple native (site, Android, Expo Go), rien n'est fait. Lève une erreur si la personne annule.
+ */
+export async function revokeAppleAccess() {
+  if (!supabase || !hasNativeSignIn("apple")) return;
+  const { data } = await supabase.auth.getUser();
+  if (!data.user?.identities?.some((i) => i.provider === "apple")) return;
+  const Apple = await import("expo-apple-authentication");
+  let code: string | null = null;
+  try {
+    const credential = await Apple.signInAsync({ requestedScopes: [] });
+    code = credential.authorizationCode;
+  } catch (e) {
+    if ((e as { code?: string }).code === "ERR_REQUEST_CANCELED")
+      throw new Error("Confirmez avec Apple pour supprimer votre compte.");
+    throw new Error("Apple n’a pas répondu. Réessayez dans un instant.");
+  }
+  if (!code) return;
+  const { error } = await supabase.functions.invoke("apple-revoke", { body: { code } });
+  // Le compte est supprimé même si Apple ne répond pas : la personne peut aussi retirer BoutiQ
+  // dans Réglages → identifiant Apple → Se connecter avec Apple.
+  if (error) console.warn("apple-revoke", error.message);
+}
+
 /** Google sur téléphone : liste des comptes Google de l'appareil. */
 async function googleNative(consent: boolean) {
   const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } =

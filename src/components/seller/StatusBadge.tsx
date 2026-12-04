@@ -1,4 +1,4 @@
-import { BadgeCheck, Clock3, FilePen, TriangleAlert, type LucideIcon } from 'lucide-react-native';
+import { Ban, BadgeCheck, Clock3, FilePen, TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, radii } from '@/theme';
@@ -32,6 +32,13 @@ export const STATUS_META: Record<VerificationStatus, { label: string; icon: Luci
     fg: colors.promo,
     bg: colors.dangerBg,
     message: 'Certaines informations doivent être corrigées avant l’activation des ventes.',
+  },
+  suspended: {
+    label: 'Suspendue',
+    icon: Ban,
+    fg: colors.promo,
+    bg: colors.dangerBg,
+    message: 'Votre boutique est suspendue par l’équipe BoutiQ : elle n’est plus visible et ne peut plus vendre. Contactez le support pour en savoir plus.',
   },
 };
 

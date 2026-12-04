@@ -1,7 +1,10 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { getCategory } from '@/api/catalog';
+import { ensureRemoteStore } from '@/api/sellerSync';
+import { supabaseEnabled } from '@/lib/supabase';
 import { CollectionsEditor } from '@/components/seller/CollectionsEditor';
 import { IdDocumentField } from '@/components/seller/IdDocumentField';
 import { OnboardingScaffold } from '@/components/seller/OnboardingScaffold';
@@ -25,10 +28,19 @@ export default function FinishStep() {
   const template = TEMPLATES[templateId];
   const categoryName = draft.categoryId ? getCategory(draft.categoryId)?.name : undefined;
 
-  const create = () => {
+  const [creating, setCreating] = useState(false);
+  const create = async () => {
+    if (creating) return;
     // Sans bannière choisie, la photo proposée devient la bannière de la boutique.
     if (!draft.banner) updateDraft({ banner: defaultBanner(draft.categoryId) });
     createStoreFromDraft();
+    // La boutique est enregistrée en ligne tout de suite (et non au premier produit) :
+    // son lien fonctionne et elle n'est pas perdue à la déconnexion. Hors ligne, l'écran suivant le dit.
+    if (supabaseEnabled) {
+      setCreating(true);
+      await ensureRemoteStore().catch(() => {});
+      setCreating(false);
+    }
     haptics.success();
     router.replace('/open-store/success');
   };
@@ -36,7 +48,8 @@ export default function FinishStep() {
   return (
     <OnboardingScaffold
       step={3}
-      ctaLabel="Créer ma boutique"
+      ctaLabel={creating ? 'Création…' : 'Créer ma boutique'}
+      ctaDisabled={creating}
       onNext={create}
       card={false}
       intro={<Text style={styles.intro}>Dernière étape : le style de votre boutique.</Text>}

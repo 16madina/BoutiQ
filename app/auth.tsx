@@ -36,6 +36,7 @@ import {
   isEmail,
   MIN_PASSWORD,
   recordConsent,
+  requestPasswordReset,
   resendConfirmation,
   signInWithEmail,
   signUpWithEmail,
@@ -114,10 +115,14 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
 
   // E-mail et mot de passe
   const [method, setMethod] = useState<"email" | "sms">("email");
-  const [mode, setMode] = useState<"signup" | "signin">("signup");
+  // Session expirée : on propose directement de se reconnecter.
+  const expired = useAuth((s) => s.expired);
+  const [mode, setMode] = useState<"signup" | "signin">(
+    useAuth.getState().expired ? "signin" : "signup",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [emailStep, setEmailStep] = useState<"form" | "confirm">("form");
+  const [emailStep, setEmailStep] = useState<"form" | "confirm" | "forgot">("form");
   const [info, setInfo] = useState<string | null>(null);
 
   const [countryCode, setCountryCode] = useState<CountryCode>("CI");
@@ -239,6 +244,32 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
     }
   };
 
+  // « Mot de passe oublié » : lien envoyé par e-mail, le nouveau mot de passe se choisit sur boutiq.pro.
+  const [resetSent, setResetSent] = useState(false);
+  const sendReset = async () => {
+    if (loading) return;
+    if (!isEmail(email)) return setError("Entrez une adresse e-mail valide.");
+    setLoading(true);
+    setError(null);
+    setInfo(null);
+    try {
+      await requestPasswordReset(email);
+      haptics.light();
+      setResetSent(true);
+    } catch (e) {
+      haptics.medium();
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const openForgot = () => {
+    setEmailStep("forgot");
+    setResetSent(false);
+    setError(null);
+    setInfo(null);
+  };
+
   const confirmEmail = async () => {
     if (loading) return;
     setLoading(true);
@@ -267,8 +298,11 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
 
   const back = () => {
     if (method === "sms" && step === "code") setStep("phone");
-    else if (method === "email" && emailStep === "confirm")
+    else if (method === "email" && emailStep !== "form") {
       setEmailStep("form");
+      setError(null);
+      setInfo(null);
+    }
     else if (embedded) router.navigate("/");
     else router.back();
   };
@@ -319,7 +353,12 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
   );
 
   const heading =
-    method === "email" && emailStep === "confirm"
+    method === "email" && emailStep === "forgot"
+      ? {
+          title: "Mot de passe oublié",
+          subtitle: "Recevez un lien pour en choisir un nouveau.",
+        }
+      : method === "email" && emailStep === "confirm"
       ? {
           title: "Confirmez votre e-mail",
           subtitle: "Plus qu’une étape avant de commencer.",
@@ -419,7 +458,65 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
                   </View>
                 )}
 
-              {method === "email" && emailStep === "confirm" ? (
+              {method === "email" && emailStep === "forgot" ? (
+                <Animated.View
+                  key="forgot"
+                  entering={FadeInRight.duration(320)}
+                  style={{ gap: 18 }}
+                >
+                  {resetSent ? (
+                    <>
+                      <View style={styles.mailIcon}>
+                        <MailCheck size={30} color={AUTH.link} strokeWidth={1.6} />
+                      </View>
+                      <Text style={styles.cardText}>
+                        Si un compte existe avec{" "}
+                        <Text style={{ fontFamily: fonts.semibold, color: AUTH.ink }}>
+                          {email.trim()}
+                        </Text>
+                        , un lien vient de partir. Ouvrez-le pour choisir un nouveau mot de passe, puis revenez vous connecter. Pensez à regarder dans les courriers indésirables.
+                      </Text>
+                      <AuthButton
+                        label="Revenir à la connexion"
+                        onPress={() => {
+                          setEmailStep("form");
+                          setPassword("");
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.cardText}>
+                        Entrez l’adresse e-mail de votre compte. Nous vous envoyons un lien pour choisir un nouveau mot de passe.
+                      </Text>
+                      <AuthInput
+                        label="Adresse e-mail"
+                        icon={Mail}
+                        value={email}
+                        error={error}
+                        onChangeText={(t) => {
+                          setEmail(t);
+                          setError(null);
+                        }}
+                        keyboardType="email-address"
+                        textContentType="emailAddress"
+                        autoComplete="email"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        placeholder="nom@exemple.com"
+                        onSubmitEditing={sendReset}
+                        returnKeyType="send"
+                      />
+                      <AuthButton
+                        label={loading ? "Envoi…" : "Recevoir le lien"}
+                        onPress={sendReset}
+                        loading={loading}
+                        disabled={!email.trim()}
+                      />
+                    </>
+                  )}
+                </Animated.View>
+              ) : method === "email" && emailStep === "confirm" ? (
                 <Animated.View
                   key="confirm"
                   entering={FadeInRight.duration(320)}
@@ -460,6 +557,11 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
                   entering={FadeInDown.duration(320)}
                   style={{ gap: compact ? 12 : 16 }}
                 >
+                  {expired && mode === "signin" ? (
+                    <Text style={styles.info}>
+                      Votre session a expiré. Reconnectez-vous pour retrouver votre compte.
+                    </Text>
+                  ) : null}
                   <AuthInput
                     label="Adresse e-mail"
                     icon={Mail}
@@ -504,6 +606,15 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
                     returnKeyType="go"
                   />
                   {mode === "signup" && consent}
+                  {mode === "signin" ? (
+                    <Text
+                      onPress={openForgot}
+                      style={styles.forgot}
+                      accessibilityRole="button"
+                    >
+                      Mot de passe oublié ?
+                    </Text>
+                  ) : null}
                   <AuthButton
                     label={
                       loading
@@ -824,6 +935,13 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.successBg,
     lineHeight: 19,
+  },
+  forgot: {
+    alignSelf: "flex-end",
+    marginTop: -6,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: AUTH.link,
   },
   resend: {
     fontFamily: fonts.medium,

@@ -9,8 +9,9 @@ import { storeMediaUrl } from '@/lib/supabase';
 import { useSeller } from '@/store/useSeller';
 import type { Product, Store } from '@/types';
 import type { LocalImage, SellerProduct, SellerStore } from '@/types/seller';
+import { storeDeliverySummary } from '@/utils/delivery';
 
-export const DELIVERY_DEFAULT = 'Livraison à convenir avec le vendeur';
+export const DELIVERY_DEFAULT = 'À convenir avec le vendeur';
 
 function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -27,6 +28,8 @@ export function displayUri(img?: LocalImage): string | undefined {
 }
 
 export function toPublicStore(s: SellerStore): Store {
+  const own = useSeller.getState();
+  const products = own.store?.id === s.id ? own.products.filter((p) => p.status === 'published') : [];
   return {
     id: s.slug,
     slug: s.slug,
@@ -45,8 +48,9 @@ export function toPublicStore(s: SellerStore): Store {
     followers: remoteStore(s.slug)?.followers ?? 0,
     verified: s.status === 'verified',
     salesEnabled: s.status === 'verified',
-    delivery: DELIVERY_DEFAULT,
+    delivery: products.length ? storeDeliverySummary(products.map((p) => p.deliveryZones)) : DELIVERY_DEFAULT,
     collections: s.collections.map((c) => c.name),
+    paymentMethods: s.paymentMethods,
   };
 }
 

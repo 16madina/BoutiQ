@@ -3,7 +3,7 @@
  * Il s'ajoute aux données de démo (src/data). Les écrans n'appellent pas Supabase
  * directement : ils passent par src/api/catalog.ts et src/api/storefront.ts.
  */
-import { readZones } from '@/utils/delivery';
+import { readZones, storeDeliverySummary } from '@/utils/delivery';
 import { create } from 'zustand';
 
 import { storeMediaUrl, supabase } from '@/lib/supabase';
@@ -154,6 +154,9 @@ export async function syncRemoteCatalog(): Promise<void> {
         deliveryZones: readZones(p.delivery_zones),
       });
     });
+
+    // Bande « Livraison » de la vitrine : d'après les zones de livraison de ses produits.
+    for (const store of stores) store.delivery = storeDeliverySummary(products.filter((p) => p.storeId === store.id).map((p) => p.deliveryZones));
 
     useRemoteCatalog.setState({
       status: 'ready',

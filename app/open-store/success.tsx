@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
-import { Check, ChevronRight, CircleCheck, Eye, MessageCircle, Package, PaintbrushVertical, type LucideIcon } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { Check, ChevronRight, CircleCheck, CloudOff, Eye, MessageCircle, Package, PaintbrushVertical, type LucideIcon } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeInDown,
@@ -12,7 +12,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ensureRemoteStore } from '@/api/sellerSync';
 import { PressableScale } from '@/components/PressableScale';
+import { supabaseEnabled } from '@/lib/supabase';
 import { StoreLogoMark } from '@/components/seller/BrandingFields';
 import { shareOnWhatsApp, storeShareMessage } from '@/config/links';
 import { useSeller } from '@/store/useSeller';
@@ -71,6 +73,14 @@ export default function StoreCreated() {
     scale.value = withSpring(1, { damping: 11, stiffness: 180 });
   }, [scale]);
   const badge = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  // Pas encore enregistrée en ligne (pas de réseau) : on le dit, et pas de lien à partager.
+  const online = !supabaseEnabled || !!store?.remoteId;
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    await ensureRemoteStore().catch(() => {});
+    setRetrying(false);
+  };
 
   if (!store) return <Redirect href="/open-store" />;
   const openStore = () => router.replace({ pathname: '/store/[id]', params: { id: store.slug } });
@@ -110,10 +120,17 @@ export default function StoreCreated() {
                   <Text style={styles.cardName} numberOfLines={1}>
                     {store.name}
                   </Text>
-                  <View style={styles.activePill}>
-                    <CircleCheck size={15} color={colors.success} strokeWidth={2} />
-                    <Text style={styles.activeText}>Boutique active</Text>
-                  </View>
+                  {online ? (
+                    <View style={styles.activePill}>
+                      <CircleCheck size={15} color={colors.success} strokeWidth={2} />
+                      <Text style={styles.activeText}>Boutique en ligne</Text>
+                    </View>
+                  ) : (
+                    <View style={[styles.activePill, { backgroundColor: colors.champagne }]}>
+                      <CloudOff size={15} color={colors.cognac} strokeWidth={2} />
+                      <Text style={[styles.activeText, { color: colors.cognac }]}>Pas encore en ligne</Text>
+                    </View>
+                  )}
                 </View>
                 <ChevronRight size={24} color={colors.text} strokeWidth={1.8} />
               </View>
@@ -140,10 +157,18 @@ export default function StoreCreated() {
             }}
           />
           <ActionRow icon={Eye} label="Voir ma boutique" onPress={openStore} />
-          <Pressable onPress={() => shareOnWhatsApp(storeShareMessage(store.name, store.slug))} style={styles.share} accessibilityRole="button">
-            <MessageCircle size={17} color={colors.cognac} strokeWidth={1.8} />
-            <Text style={styles.shareText}>Partager sur WhatsApp</Text>
-          </Pressable>
+          {online ? (
+            <Pressable onPress={() => shareOnWhatsApp(storeShareMessage(store.name, store.slug))} style={styles.share} accessibilityRole="button">
+              <MessageCircle size={17} color={colors.cognac} strokeWidth={1.8} />
+              <Text style={styles.shareText}>Partager sur WhatsApp</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={retry} disabled={retrying} style={styles.share} accessibilityRole="button">
+              <Text style={[styles.shareText, { textAlign: 'center' }]}>
+                {retrying ? 'Mise en ligne…' : 'Votre boutique est gardée sur ce téléphone. Touchez ici pour la mettre en ligne quand le réseau revient.'}
+              </Text>
+            </Pressable>
+          )}
         </Animated.View>
       </ScrollView>
     </View>

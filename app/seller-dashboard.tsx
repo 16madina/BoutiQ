@@ -17,7 +17,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getCategory } from '@/api/catalog';
-import { deleteStoreEverywhere, syncStoreExtras, syncStoreInfo } from '@/api/sellerSync';
+import { deleteStoreEverywhere, pushStoreChanges, type SyncError } from '@/api/sellerSync';
 import { resolveOwnSettings } from '@/api/storefront';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { FormField, SelectField } from '@/components/seller/FormField';
@@ -72,7 +72,9 @@ export default function SellerDashboard() {
   // Enregistré sur l'appareil tout de suite, puis envoyé en ligne.
   const pushInfo = () => {
     setNotice(null);
-    syncStoreInfo().catch(() => setNotice('Modification gardée sur ce téléphone. Elle partira en ligne au retour de la connexion.'));
+    pushStoreChanges().catch((e: SyncError) =>
+      setNotice(e.kind === 'offline' ? 'Modification gardée sur ce téléphone. Elle partira en ligne au retour de la connexion.' : e.message),
+    );
   };
   usePickerResult('category', (v) => {
     updateStore({ categoryId: v as CategoryId });
@@ -94,7 +96,9 @@ export default function SellerDashboard() {
     if (value === (details?.whatsapp ?? '')) return;
     updateDetails({ whatsapp: value });
     setNotice(null);
-    if (store.remoteId) syncStoreExtras(store.remoteId).catch(() => setNotice('Numéro gardé sur ce téléphone. Il partira en ligne au retour de la connexion.'));
+    pushStoreChanges().catch((e: SyncError) =>
+      setNotice(e.kind === 'offline' ? 'Numéro gardé sur ce téléphone. Il partira en ligne au retour de la connexion.' : e.message),
+    );
   };
 
   return (

@@ -1,5 +1,6 @@
 import { COUNTRIES } from "@/data/countries";
 import { DELIVERY_CITIES } from "@/data/deliveryCities";
+import { formatFCFA } from "@/utils/format";
 import type { DeliveryDelay, DeliveryZone } from "@/types/seller";
 
 /** Délais proposés au vendeur (jours ouvrés comptés comme des jours, pour rester simple). */
@@ -216,4 +217,15 @@ export function estimateDelivery(
     if (z.delay && (!delay || (delayOf(z.delay)?.max ?? 0) > (delayOf(delay)?.max ?? 0))) delay = z.delay;
   }
   return best ? { price: best.price, label: best.city ?? countryOf(best.country)?.name, delay } : undefined;
+}
+
+/**
+ * Résumé court de la livraison d'une boutique (bande « Livraison » de la vitrine), d'après les zones
+ * de ses produits : « À Abidjan dès 1 500 FCFA ». Sans zone : à convenir avec le vendeur.
+ */
+export function storeDeliverySummary(zonesByProduct: (DeliveryZone[] | undefined)[]): string {
+  const best = cheapestZone(zonesByProduct.flatMap((z) => z ?? []));
+  if (!best) return "À convenir avec le vendeur";
+  const price = best.price === 0 ? "offerte" : `dès ${formatFCFA(best.price)}`;
+  return best.city ? `À ${best.city} ${price}` : best.price === 0 ? "Livraison offerte" : `Dès ${formatFCFA(best.price)}`;
 }

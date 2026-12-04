@@ -6,9 +6,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { syncStoreExtras } from '@/api/sellerSync';
+import { pushStoreChanges, type SyncError } from '@/api/sellerSync';
 import { buildOwnStorefront, getStorefrontSections, resolveOwnSettings } from '@/api/storefront';
-import { supabase } from '@/lib/supabase';
 import { CircleIconButton } from '@/components/CircleIconButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { CollectionsEditor } from '@/components/seller/CollectionsEditor';
@@ -79,8 +78,11 @@ function Editor({ saved }: { saved: SellerStore }) {
     setStorefront({ template: recommended, accentColor: TEMPLATES[recommended].defaultAccent });
   };
 
-  const save = () => {
-    haptics.success();
+  // « Enregistré » seulement quand c'est vraiment en ligne ; sans réseau, on le dit (renvoi automatique).
+  const [saving, setSaving] = useState(false);
+  const [saveNote, setSaveNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const save = async () => {
+    if (saving) return;
     updateStore({
       name: draft.name.trim() || saved.name,
       description: draft.description,
@@ -90,11 +92,21 @@ function Editor({ saved }: { saved: SellerStore }) {
       collections: draft.collections,
       storefront: draft.storefront,
     });
-    // Boutique déjà en ligne : réglages, collections et photos mis à jour dans Supabase.
-    const remoteId = useSeller.getState().store?.remoteId;
-    if (remoteId) {
-      syncStoreExtras(remoteId).catch(() => {});
-      supabase?.from('stores').update({ name: draft.name.trim() || saved.name, description: draft.description.slice(0, 280) }).eq('id', remoteId).then(() => {});
+    // Réglages, collections, photos, nom et description envoyés en ligne.
+    setSaving(true);
+    setSaveNote(null);
+    try {
+      await pushStoreChanges();
+      haptics.success();
+    } catch (e) {
+      const err = e as SyncError;
+      haptics.medium();
+      setSaveNote({
+        ok: err.kind === 'offline',
+        text: err.kind === 'offline' ? 'Pas de réseau : vos modifications sont gardées et partiront en ligne toutes seules.' : err.message,
+      });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -340,6 +352,11 @@ function Editor({ saved }: { saved: SellerStore }) {
         </Animated.View>
       </ScrollView>
 
+      {saveNote ? (
+        <Text style={[styles.saveNote, !saveNote.ok && { color: colors.promo }]} accessibilityLiveRegion="polite">
+          {saveNote.text}
+        </Text>
+      ) : null}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
         <Pressable onPress={resetTemplate} style={styles.reset} accessibilityRole="button" accessibilityLabel={`Revenir au modèle initial : ${TEMPLATES[recommended].shortLabel}`}>
           <RotateCcw size={16} color={colors.text} strokeWidth={1.9} />
@@ -347,7 +364,12 @@ function Editor({ saved }: { saved: SellerStore }) {
             Modèle initial
           </Text>
         </Pressable>
-        <PrimaryButton label={dirty ? 'Enregistrer' : 'Enregistré'} onPress={save} disabled={!dirty} style={{ flex: 1 }} />
+        <PrimaryButton
+          label={saving ? 'Enregistrement…' : dirty ? 'Enregistrer' : saveNote && !saveNote.ok ? 'Réessayer' : 'Enregistré'}
+          onPress={save}
+          disabled={saving || (!dirty && !(saveNote && !saveNote.ok))}
+          style={{ flex: 1 }}
+        />
       </View>
 
       <StoreSheet visible={leaving} title="Enregistrer vos modifications ?" subtitle="Sinon, votre vitrine reste comme avant." onClose={() => setLeaving(false)}>
@@ -383,6 +405,7 @@ function OrderButton({ icon, onPress, disabled, label }: { icon: ReactNode; onPr
 }
 
 const styles = StyleSheet.create({
+  saveNote: { paddingHorizontal: spacing.screen, paddingTop: 8, fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
   screen: { flex: 1, backgroundColor: colors.background },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.screen, paddingBottom: 10 },
   title: { flex: 1, fontFamily: fonts.bold, fontSize: 18, color: colors.text, textAlign: 'center' },
