@@ -59,8 +59,10 @@ export default function WalletScreen() {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [channel, setChannel] = useState<PayChannel | undefined>();
+  // Numéros de la boutique (donnés à la vérification) : les seuls vers lesquels on peut retirer.
+  const storeNumbers = [...new Set([details?.phone, details?.whatsapp].map((n) => localNumber(n || '', pay.dial)).filter((n) => n.replace(/\D/g, '').length >= 8))];
   // Numéro local, sans l'indicatif (affiché à part devant le champ).
-  const [phone, setPhone] = useState(() => localNumber(details?.whatsapp || details?.phone || '', pay.dial));
+  const [phone, setPhone] = useState(() => storeNumbers[0] ?? '');
   // Étape de vérification avant l'envoi : un envoi Mobile Money ne s'annule pas.
   const [confirming, setConfirming] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -395,7 +397,29 @@ export default function WalletScreen() {
           <Text style={styles.label}>Recevoir sur</Text>
           <PayChannelPicker channels={pay.payoutChannels} selected={channel} onSelect={setChannel} />
         </View>
-        <FormField label="Numéro" required value={phone} onChangeText={(t) => setPhone(localNumber(t, pay.dial))} keyboardType="phone-pad" placeholder={pay.example} prefix={<Text style={styles.suffix}>{pay.dial}</Text>} hint="Votre propre numéro Mobile Money, celui qui reçoit l’argent." />
+        <View style={{ gap: 8 }}>
+          <Text style={styles.label}>Numéro qui reçoit</Text>
+          {storeNumbers.length ? (
+            <View style={styles.numbers}>
+              {storeNumbers.map((n) => (
+                <Pressable
+                  key={n}
+                  onPress={() => setPhone(n)}
+                  style={[styles.number, phone === n && styles.numberOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: phone === n }}
+                >
+                  <Text style={[styles.numberText, phone === n && { color: colors.white }]}>
+                    {pay.dial} {spaced(n)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.error}>Aucun numéro enregistré pour votre boutique.</Text>
+          )}
+          <Text style={styles.numberHint}>Par sécurité, l’argent part uniquement vers le numéro de votre boutique. Pour le changer, contactez le support BoutiQ.</Text>
+        </View>
         {formError ? <Text style={styles.error}>{formError}</Text> : null}
           </>
         )}
@@ -536,6 +560,11 @@ const styles = StyleSheet.create({
   tileValue: { fontFamily: fonts.bold, fontSize: 19, color: colors.text },
   tileCaption: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.textSecondary },
 
+  numbers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  number: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  numberOn: { backgroundColor: colors.cognac, borderColor: colors.cognac },
+  numberText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  numberHint: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17, color: colors.textSecondary },
   withdrawWrap: { borderRadius: radii.pill, ...shadows.button },
   withdraw: { height: 60, borderRadius: radii.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   withdrawText: { fontFamily: fonts.bold, fontSize: 18, color: '#FFF8EF' },

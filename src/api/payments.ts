@@ -144,6 +144,14 @@ const MESSAGES: Record<string, string> = {
   amount_too_high: 'Le montant maximum est de 2 000 000 FCFA.',
   insufficient_balance: 'Votre solde disponible est insuffisant.',
   forbidden: 'Action réservée à la boutique.',
+  payment_in_progress: 'Un paiement est déjà en cours pour cette commande. Terminez-le dans votre application Mobile Money, ou patientez quelques minutes.',
+  phone_not_store: 'Les retraits partent uniquement vers le numéro de votre boutique (celui donné à la vérification).',
+  daily_limit: 'Limite de 3 retraits par jour atteinte. Réessayez demain.',
+  store_not_allowed: 'Retrait impossible : votre boutique est suspendue ou pas encore vérifiée.',
+  refund_in_progress: 'Un remboursement est déjà en cours pour cette commande.',
+  not_refundable: 'Cette commande n’est plus à rembourser.',
+  no_payin: 'Paiement introuvable : remboursez à la main puis marquez « Remboursé ».',
+  wrong_env: 'Ce paiement a été fait en mode test : remboursez-le dans le mode test.',
 };
 
 function fail(error: unknown): never {
@@ -246,6 +254,11 @@ export async function fetchPayouts(storeId: string, env: 'test' | 'live'): Promi
 export async function withdraw(storeId: string, amount: number, channel: PayChannel, phone: string) {
   // « queued » : le relais ne répond pas, le retrait est gardé et part tout seul dès qu'il revient.
   return call<{ payout_id: string; status: 'paid' | 'processing' | 'failed' | 'queued'; reason?: string }>({ action: 'withdraw', store_id: storeId, amount, channel, phone });
+}
+
+/** Équipe BoutiQ : rembourse un client sur le numéro Mobile Money qui a payé. */
+export async function refundOrder(orderId: string) {
+  return call<{ refund_id: string; status: 'paid' | 'processing' | 'failed' | 'review' }>({ action: 'refund', order_id: orderId });
 }
 
 export async function syncPayouts() {

@@ -1,7 +1,7 @@
 // Paiements BoutiQ via FeexPay : payer une commande (Mobile Money), suivre le paiement,
 // retirer l'argent du portefeuille vendeur vers son Mobile Money.
 // Tant que les vrais paiements ne sont pas ouverts (app_config « payments ».live_enabled), seules les clés de test passent.
-import { CHANNELS, cors, db, ENV, feex, feexCountry, HAS_RELAY, json, KEY, normPhone, paymentsSettings, RELAY_COUNT, refreshPayin, refreshPayout, relayHealth, sendPayout, SHOP } from '../_shared/feexpay.ts';
+import { CHANNELS, cors, db, ENV, feex, feexCountry, HAS_RELAY, json, KEY, normPhone, paymentsSettings, RELAY_COUNT, refreshPayin, refreshPayout, refreshRefund, relayHealth, sendPayout, sendRefund, SHOP } from '../_shared/feexpay.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -52,8 +52,13 @@ Deno.serve(async (req) => {
     for (const po of processing ?? []) await refreshPayout(po);
     const { data: payins } = await db.from('payins').select('id, provider_ref, status')
       .eq('status', 'pending').eq('environment', ENV).not('provider_ref', 'is', null)
-      .lt('created_at', ago(2 * 60_000)).gt('created_at', ago(24 * 3600_000)).limit(15);
+      .lt('created_at', ago(2 * 60_000)).gt('created_at', ago(7 * 24 * 3600_000)).order('created_at').limit(15);
     for (const p of payins ?? []) await refreshPayin(p);
+    // Paiements restés sans réponse de l'opérateur depuis 2 h : abandonnés (commande annulée, stock rendu).
+    await db.rpc('expire_stale_payins');
+    const { data: refunds } = await db.from('refunds').select('id, provider_ref, status')
+      .eq('status', 'processing').eq('environment', ENV).limit(15);
+    for (const rf of refunds ?? []) await refreshRefund(rf);
     const { count: stuck } = await db.from('seller_payouts').select('id', { count: 'exact', head: true })
       .eq('status', 'pending').eq('environment', ENV).lt('created_at', ago(30 * 60_000));
 
@@ -87,6 +92,10 @@ Deno.serve(async (req) => {
     const countries = new Set(payable.map((o) => feexCountry((o.store as { country?: string } | null)?.country)));
     if (countries.size > 1) return json({ error: 'mixed_countries' }, 400);
     if (!countries.has(ch.country)) return json({ error: 'channel_country' }, 400);
+    // Un paiement est déjà en cours pour ces commandes (double appui, nouvel essai) : on ne crée pas le second,
+    // sinon le premier, s'il réussit, ne retrouverait plus ses commandes.
+    const { data: running } = await db.from('orders').select('payin_id, payin:payins!inner(id, status)').in('id', ids).eq('payin.status', 'pending');
+    if (running?.length) return json({ error: 'payment_in_progress', payin_id: running[0].payin_id }, 409);
     const total = payable.reduce((n, o) => n + Number(o.total), 0);
     if (total < 100) return json({ error: 'amount_too_low' }, 400);
     if (total > 2_000_000) return json({ error: 'amount_too_high' }, 400);
@@ -112,6 +121,11 @@ Deno.serve(async (req) => {
     const ref = (r.data?.reference ?? r.data?.order_id ?? null) as string | null;
     if (!ref) {
       const reason = String(r.data?.code ?? r.data?.message ?? `HTTP ${r.status}`);
+      // Réponse perdue (délai, erreur FeexPay) : la demande est peut-être partie. On attend l'avis de FeexPay
+      // (rattaché par callback_info) ; sans nouvelles au bout de 2 h, la commande est annulée.
+      if (r.status === 0 || r.status >= 500 || [408, 409, 425].includes(r.status)) {
+        return json({ payin_id: payin.id, status: 'pending', total, env: ENV });
+      }
       await db.rpc('fail_online_payment', { p_payin_id: payin.id, p_reason: reason });
       return json({ payin_id: payin.id, status: 'failed', reason, env: ENV });
     }
@@ -160,12 +174,39 @@ Deno.serve(async (req) => {
     });
     if (error || !payoutId) {
       const msg = error?.message ?? '';
-      return json({ error: /Solde insuffisant/.test(msg) ? 'insufficient_balance' : /minimum/.test(msg) ? 'amount_too_low' : /introuvable/.test(msg) ? 'forbidden' : 'db_error' }, 400);
+      return json({
+        error: /Solde insuffisant/.test(msg) ? 'insufficient_balance'
+          : /minimum/.test(msg) ? 'amount_too_low'
+          : /introuvable/.test(msg) ? 'forbidden'
+          : /numéro de la boutique/.test(msg) ? 'phone_not_store'
+          : /3 retraits/.test(msg) ? 'daily_limit'
+          : /suspendue|non vérifiée/.test(msg) ? 'store_not_allowed'
+          : 'db_error',
+      }, 400);
     }
 
     // Envoi vers le Mobile Money ; si le relais ne répond pas, le retrait part tout seul plus tard.
     const status = await sendPayout({ id: payoutId as string, amount, fee, channel, phone });
     return json({ payout_id: payoutId, status });
+  }
+
+  // Équipe BoutiQ : rembourse un client sur le numéro Mobile Money qui a payé.
+  if (action === 'refund') {
+    const { data: isAdmin } = await db.rpc('is_admin_user', { p_user: user.id });
+    if (isAdmin !== true) return json({ error: 'forbidden' }, 403);
+    const orderId = String(body.order_id ?? '');
+    if (!UUID.test(orderId)) return json({ error: 'invalid_order' }, 400);
+    // Paiement fait avec l'autre environnement (test / réel) : on ne rembourse pas avec ces clés-ci.
+    const { data: ord } = await db.from('orders').select('paid_env').eq('id', orderId).maybeSingle();
+    if (ord?.paid_env && ord.paid_env !== ENV) return json({ error: 'wrong_env' }, 400);
+    const { data: rf, error } = await db.rpc('create_refund', { p_order_id: orderId, p_admin: user.id });
+    if (error || !rf) {
+      const msg = error?.message ?? '';
+      return json({ error: /refund_in_progress/.test(msg) ? 'refund_in_progress' : /not_refundable/.test(msg) ? 'not_refundable' : /no_payin/.test(msg) ? 'no_payin' : 'db_error' }, 400);
+    }
+    const r = rf as { id: string; amount: number; channel: string; phone: string; env: string };
+    const status = await sendRefund(r);
+    return json({ refund_id: r.id, status });
   }
 
   // Met à jour les retraits encore en cours de la boutique.

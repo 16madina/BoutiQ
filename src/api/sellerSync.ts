@@ -251,7 +251,16 @@ function productRow(p: SellerProduct, storeId: string, collectionRemoteId: strin
     variants: variants as unknown as Json,
     delivery_note: p.deliveryNote?.trim().slice(0, 160) || null,
     delivery_zones: cleanZones(p.deliveryZones) as unknown as Json,
+    // Stock relu la dernière fois : le serveur n'applique que l'écart (les ventes ne sont jamais effacées).
+    stock_base: p.serverStock ? p.serverStock.stock : null,
+    variants_base: p.serverStock ? (p.serverStock.variants as unknown as Json) : null,
   };
+}
+
+/** Stock en ligne d'un produit, gardé pour le prochain envoi. */
+function readServerStock(r: { stock: number; variants: unknown }): NonNullable<SellerProduct['serverStock']> {
+  const variants = (Array.isArray(r.variants) ? r.variants : []) as { label?: string; stock?: number }[];
+  return { stock: r.stock, variants: variants.filter((v) => v.label).map((v) => ({ label: String(v.label), stock: Number(v.stock ?? 0) })) };
 }
 
 /**
@@ -287,7 +296,15 @@ export async function syncProduct(productId: string): Promise<string> {
     // 2. Fiche produit (upsert sur l'identifiant : pas de doublon).
     const store = seller().store;
     const collection = store?.collections.find((c) => c.id === product.collectionId);
-    await withRetry(async () => ok(await sb.from('products').upsert(productRow({ ...product, photos }, storeId, collection?.remoteId), { onConflict: 'id' })));
+    const saved = await withRetry(async () =>
+      ok(await sb.from('products').upsert(productRow({ ...product, photos }, storeId, collection?.remoteId), { onConflict: 'id' }).select('stock, variants').single()),
+    );
+    // Le stock réel (ventes comprises) revient du serveur : il remplace celui du téléphone.
+    if (saved) {
+      const serverStock = readServerStock(saved);
+      const variants = (product.variants ?? []).map((v) => ({ ...v, stock: serverStock.variants.find((x) => x.label === v.label)?.stock ?? v.stock }));
+      seller().patchProduct(id, { stock: saved.stock, variants: product.variants ? variants : undefined, serverStock });
+    }
 
     // 3. Photos du produit, dans l'ordre choisi.
     const before = (ok(await sb.from('product_images').select('path').eq('product_id', id)) ?? []).map((r) => r.path);
@@ -452,6 +469,7 @@ export async function pullSellerData(): Promise<number> {
     sizes: r.sizes,
     colors: r.colors,
     variants: (Array.isArray(r.variants) ? r.variants : []) as unknown as ProductVariant[],
+    serverStock: readServerStock(r),
     deliveryNote: r.delivery_note ?? undefined,
     deliveryZones: readZones(r.delivery_zones),
     sync: { state: 'synced', syncedAt: new Date().toISOString() },

@@ -1,5 +1,5 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { BellRing, ChevronRight, Flag, Megaphone, ShieldCheck, Store, Users, type LucideIcon } from 'lucide-react-native';
+import { BellRing, ChevronRight, Flag, Megaphone, ShieldCheck, Store, Users, type LucideIcon, Banknote } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,6 +67,7 @@ export default function AdminHome() {
         <View style={styles.menu}>
           <Row icon={Store} label="Boutiques" detail="Vérifier, approuver, refuser, suspendues" count={stats?.storesPending} onPress={() => router.push('/moderation')} />
           <Row icon={Flag} label="Signalements" detail="Boutiques, produits, messages signalés" count={stats?.reportsOpen} onPress={() => router.push({ pathname: '/moderation', params: { tab: 'reports' } })} />
+          <Row icon={Banknote} label="Paiements" detail="Litiges, remboursements, retraits à vérifier" onPress={() => router.push('/admin/payments' as Href)} />
           <Row icon={Users} label="Utilisateurs" detail="Liste, message, avertissement, bannissement" onPress={() => router.push('/admin/users' as Href)} />
           <Row icon={BellRing} label="Notifications push" detail="Envoyer à tous ou à un groupe, modèles prêts" onPress={() => router.push('/admin/push' as Href)} />
           <Row icon={Megaphone} label="Annonces et fil d’accueil" detail="Publicités des vendeurs à valider" onPress={() => router.push('/moderation-ads' as Href)} last />

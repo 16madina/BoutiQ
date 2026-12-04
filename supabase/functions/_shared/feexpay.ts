@@ -159,9 +159,18 @@ export async function refreshPayout(po: { id: string; provider_ref: string | nul
 }
 
 /**
+ * Envoi refusé AVANT d'atteindre FeexPay (relais arrêté, adresse IP refusée, trop de requêtes) :
+ * on peut renvoyer sans risque. Délai dépassé ou erreur FeexPay (5xx, 408, 409…) : l'envoi a peut-être
+ * été fait. On ne renvoie JAMAIS automatiquement (double paiement possible) : l'équipe vérifie.
+ */
+function safeToRetry(r: FeexResult) {
+  return !!r.relayDown || [401, 403, 429].includes(r.status);
+}
+
+/**
  * Envoie (ou renvoie) un retrait vers le Mobile Money du vendeur.
- * Si le relais ou FeexPay ne répondent pas, le retrait reste « en attente d'envoi » (l'argent reste réservé)
- * et la tâche planifiée le renvoie plus tard, avec la même clé anti-doublon.
+ * Si l'envoi n'a pas pu partir, le retrait reste « en attente d'envoi » (l'argent reste réservé) et la
+ * tâche planifiée le renvoie plus tard. Si la réponse est inconnue, l'équipe vérifie avant tout renvoi.
  */
 export async function sendPayout(po: { id: string; amount: number; fee: number; channel: string; phone: string }): Promise<'paid' | 'processing' | 'failed' | 'queued'> {
   const ch = CHANNELS[po.channel];
@@ -192,14 +201,69 @@ export async function sendPayout(po: { id: string; amount: number; fee: number; 
     return 'processing';
   }
   const reason = r.relayDown ? 'relay_down' : String(r.data?.code ?? r.data?.message ?? `HTTP ${r.status}`).slice(0, 200);
-  // Relais arrêté, réseau, adresse IP refusée, FeexPay indisponible : on garde le retrait et on réessaie.
-  const retry = r.relayDown || r.status === 0 || [401, 403, 408, 409, 425, 429].includes(r.status) || r.status >= 500;
-  if (retry) {
+  // Pas parti (relais arrêté, IP refusée) : on garde le retrait et on réessaie plus tard.
+  if (safeToRetry(r)) {
     await db.from('seller_payouts').update({ last_error: reason }).eq('id', po.id);
+    return 'queued';
+  }
+  // Réponse inconnue (délai dépassé, erreur FeexPay) : peut-être déjà payé. L'équipe vérifie.
+  if (r.status === 0 || r.status >= 500 || [408, 409, 425].includes(r.status)) {
+    await db.rpc('flag_payout_review', { p_payout_id: po.id, p_reason: reason });
     return 'queued';
   }
   // Demande refusée par FeexPay (numéro, montant…) : le montant revient dans le portefeuille.
   await db.rpc('settle_seller_payout', { p_payout_id: po.id, p_ok: false, p_ref: null, p_error: reason });
+  return 'failed';
+}
+
+/** Relit le statut d'un remboursement chez FeexPay et met la base à jour. */
+export async function refreshRefund(rf: { id: string; provider_ref: string | null; status: string }) {
+  if (rf.status !== 'processing' || !rf.provider_ref) return rf.status;
+  const r = await feex(`/payouts/status/public/${encodeURIComponent(rf.provider_ref)}`);
+  const st = String(r.data?.status ?? '').toUpperCase();
+  if (st === 'SUCCESSFUL' || st === 'FAILED') {
+    await db.rpc('settle_refund', { p_refund_id: rf.id, p_status: st === 'SUCCESSFUL' ? 'paid' : 'failed', p_ref: rf.provider_ref, p_error: st === 'FAILED' ? String(r.data?.reason || 'FAILED') : null });
+    return st === 'SUCCESSFUL' ? 'paid' : 'failed';
+  }
+  return 'processing';
+}
+
+/**
+ * Rembourse un client : envoie le montant sur le numéro Mobile Money qui a payé (même API que les retraits).
+ * Mêmes règles que les retraits : pas de renvoi automatique si la réponse de FeexPay est inconnue.
+ */
+export async function sendRefund(rf: { id: string; amount: number; channel: string; phone: string }): Promise<'paid' | 'processing' | 'failed' | 'review'> {
+  const ch = CHANNELS[rf.channel];
+  if (!ch?.payout) {
+    await db.rpc('settle_refund', { p_refund_id: rf.id, p_status: 'failed', p_ref: null, p_error: 'Ce réseau ne permet pas les remboursements : remboursez à la main.' });
+    return 'failed';
+  }
+  const r = await feex(`/payouts/public/${ch.payout}`, {
+    method: 'POST',
+    idempotencyKey: `refund-${rf.id}`,
+    body: { shop: SHOP, amount: rf.amount, phoneNumber: Number(rf.phone), motif: 'Remboursement BoutiQ', callback_info: rf.id, ...(ch.network ? { network: ch.network } : {}) },
+  });
+  const ref = (r.data?.reference ?? null) as string | null;
+  const st = String(r.data?.status ?? '').toUpperCase();
+  if (ref && (st === 'SUCCESSFUL' || st === 'FAILED')) {
+    await db.rpc('settle_refund', { p_refund_id: rf.id, p_status: st === 'SUCCESSFUL' ? 'paid' : 'failed', p_ref: ref, p_error: st === 'FAILED' ? String(r.data?.reason || 'FAILED') : null });
+    return st === 'SUCCESSFUL' ? 'paid' : 'failed';
+  }
+  if (ref) {
+    await db.rpc('settle_refund', { p_refund_id: rf.id, p_status: 'processing', p_ref: ref, p_error: null });
+    return 'processing';
+  }
+  const reason = r.relayDown ? 'relay_down' : String(r.data?.code ?? r.data?.message ?? `HTTP ${r.status}`).slice(0, 200);
+  if (safeToRetry(r)) {
+    // Rien n'est parti : le remboursement échoue proprement, l'équipe pourra le relancer.
+    await db.rpc('settle_refund', { p_refund_id: rf.id, p_status: 'failed', p_ref: null, p_error: `Non envoyé (${reason}). Relancez plus tard.` });
+    return 'failed';
+  }
+  if (r.status === 0 || r.status >= 500 || [408, 409, 425].includes(r.status)) {
+    await db.rpc('settle_refund', { p_refund_id: rf.id, p_status: 'review', p_ref: null, p_error: reason });
+    return 'review';
+  }
+  await db.rpc('settle_refund', { p_refund_id: rf.id, p_status: 'failed', p_ref: null, p_error: reason });
   return 'failed';
 }
 

@@ -98,6 +98,11 @@ export interface SellerProduct {
   sizes?: string[];
   colors?: string[];
   variants?: ProductVariant[];
+  /**
+   * Stock tel que relu en ligne la dernière fois. À l'envoi, le serveur n'applique que l'écart
+   * (stock saisi − ce stock), pour ne jamais effacer les ventes faites entre-temps.
+   */
+  serverStock?: { stock: number; variants: { label: string; stock: number }[] };
   /** Précisions de livraison (délai, conditions…). */
   deliveryNote?: string;
   /** Zones de livraison et leur prix (pays, ville facultative). */

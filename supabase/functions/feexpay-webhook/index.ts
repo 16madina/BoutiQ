@@ -1,7 +1,7 @@
-// Avis de FeexPay (webhook) : un paiement ou un retrait vient de réussir ou d'échouer.
-// Sécurité : signature HMAC vérifiée si FEEXPAY_WEBHOOK_SECRET est renseigné, et dans tous les cas
-// le statut est relu chez FeexPay avant de toucher à la base. Un faux avis ne peut donc rien valider.
-import { db, json, refreshPayin, refreshPayout } from '../_shared/feexpay.ts';
+// Avis de FeexPay (webhook) : un paiement, un retrait ou un remboursement vient de réussir ou d'échouer.
+// Sécurité : sans FEEXPAY_WEBHOOK_SECRET, ou avec une signature HMAC fausse, l'avis est refusé (les paiements
+// restent suivis par la tâche planifiée). Le statut est toujours relu chez FeexPay avant de toucher à la base.
+import { db, json, refreshPayin, refreshPayout, refreshRefund } from '../_shared/feexpay.ts';
 
 const SECRET = (Deno.env.get('FEEXPAY_WEBHOOK_SECRET') ?? '').trim();
 const enc = new TextEncoder();
@@ -20,7 +20,8 @@ function safeEqual(a: string, b: string) {
 }
 
 async function signatureOk(req: Request, raw: Uint8Array) {
-  if (!SECRET) return true;
+  // Pas de clé : aucun avis n'est accepté (sinon n'importe qui pourrait en fabriquer).
+  if (!SECRET) return false;
   const ts = req.headers.get('x-feexpay-timestamp') ?? '';
   const delivery = req.headers.get('x-feexpay-delivery-id') ?? '';
   const header = req.headers.get('x-feexpay-signature') ?? '';
@@ -50,27 +51,37 @@ Deno.serve(async (req) => {
   }
   const ref = String(payload.reference ?? '');
   const callback = String(payload.callback_info ?? '');
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const event = req.headers.get('x-feexpay-event') ?? '';
   const isPayout = event.startsWith('payout') || /retrait|payout|d[ée]p[oô]t/i.test(String(payload.type ?? ''));
 
+  // Paiement du client : retrouvé par sa référence, sinon par notre identifiant (callback_info).
   if (!isPayout) {
-    let q = db.from('payins').select('id, provider_ref, status');
-    q = ref ? q.eq('provider_ref', ref) : q.eq('id', callback);
-    const { data: p } = await q.maybeSingle();
+    let p = ref ? (await db.from('payins').select('id, provider_ref, status').eq('provider_ref', ref).maybeSingle()).data : null;
+    if (!p && UUID.test(callback)) {
+      p = (await db.from('payins').select('id, provider_ref, status').eq('id', callback).maybeSingle()).data;
+      // Demande partie mais réponse perdue : FeexPay (avis signé) donne la référence de CE paiement.
+      if (p && !p.provider_ref && ref && p.status === 'pending') {
+        await db.from('payins').update({ provider_ref: ref }).eq('id', p.id).is('provider_ref', null);
+        p = { ...p, provider_ref: ref };
+      }
+    }
     if (p) return json({ ok: true, status: await refreshPayin(p) });
   }
-  {
-    let q = db.from('seller_payouts').select('id, provider_ref, status');
-    q = ref ? q.eq('provider_ref', ref) : q.eq('id', callback);
-    const { data: po } = await q.maybeSingle();
-    if (po) {
-      // Retrait resté « en attente » (réponse perdue) mais bien reçu par FeexPay : on le rattache à sa référence.
-      if (po.status === 'pending' && ref) {
-        await db.rpc('mark_seller_payout_processing', { p_payout_id: po.id, p_ref: ref });
-        return json({ ok: true, status: await refreshPayout({ ...po, provider_ref: ref, status: 'processing' }) });
+
+  // Retrait d'un vendeur, ou remboursement d'un client (même API de transfert).
+  for (const table of ['seller_payouts', 'refunds'] as const) {
+    let po = ref ? (await db.from(table).select('id, provider_ref, status').eq('provider_ref', ref).maybeSingle()).data : null;
+    if (!po && UUID.test(callback)) {
+      po = (await db.from(table).select('id, provider_ref, status').eq('id', callback).maybeSingle()).data;
+      // Envoi resté « en attente » (réponse perdue) : on le rattache à sa référence, uniquement pour CE retrait.
+      if (po && po.status === 'pending' && ref) {
+        if (table === 'seller_payouts') await db.rpc('mark_seller_payout_processing', { p_payout_id: po.id, p_ref: ref });
+        else await db.rpc('settle_refund', { p_refund_id: po.id, p_status: 'processing', p_ref: ref, p_error: null });
+        po = { ...po, provider_ref: ref, status: 'processing' };
       }
-      return json({ ok: true, status: await refreshPayout(po) });
     }
+    if (po) return json({ ok: true, status: table === 'seller_payouts' ? await refreshPayout(po) : await refreshRefund(po) });
   }
   // Avis d'une autre application sur le même compte FeexPay : ignoré.
   return json({ ok: true, ignored: true });

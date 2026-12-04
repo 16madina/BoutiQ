@@ -109,6 +109,7 @@ export default function RootLayout() {
         <Stack.Screen name="admin/index" />
         <Stack.Screen name="admin/users" />
         <Stack.Screen name="admin/push" />
+        <Stack.Screen name="admin/payments" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="legal/[doc]" />
         <Stack.Screen

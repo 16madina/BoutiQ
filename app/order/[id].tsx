@@ -1,11 +1,11 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Check, CircleCheck, MapPin, MessageCircle, Phone, ReceiptText, Truck, X } from 'lucide-react-native';
+import { Check, CircleCheck, MapPin, MessageCircle, Phone, ReceiptText, TriangleAlert, Truck, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fetchOrder, MOBILE_MONEY, ORDER_STATUS, setOrderStatus, type Order, type OrderStatus } from '@/api/account';
+import { fetchOrder, MOBILE_MONEY, openOrderDispute, ORDER_STATUS, setOrderStatus, type Order, type OrderStatus } from '@/api/account';
 import { EmptyState } from '@/components/EmptyState';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -35,6 +35,10 @@ export default function OrderScreen() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // « Signaler un problème » : le client décrit ce qui ne va pas, l'argent reste bloqué.
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeText, setDisputeText] = useState('');
+  const [disputeError, setDisputeError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -102,6 +106,28 @@ export default function OrderScreen() {
     }
   };
 
+  const sendDispute = async () => {
+    if (busyRef.current) return;
+    if (disputeText.trim().length < 5) return setDisputeError('Décrivez le problème en quelques mots.');
+    busyRef.current = true;
+    setBusy(true);
+    setDisputeError(null);
+    try {
+      await openOrderDispute(order.id, disputeText);
+      haptics.success();
+      setDisputeOpen(false);
+      setDisputeText('');
+      await load();
+    } catch (e) {
+      setDisputeError((e as Error).message);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+  const disputeActive = !!order.dispute && !order.dispute.resolvedAt;
+  const canDispute = !seller && !disputeActive && (order.status === 'confirmed' || order.status === 'shipped');
+
   const phoneDigits = order.delivery.phone.replace(/[^\d+]/g, '');
   const provider = MOBILE_MONEY.find((m) => m.id === order.mobileMoney);
   const primary = actions.find((a) => !a.danger);
@@ -117,6 +143,26 @@ export default function OrderScreen() {
             {seller ? `Commande de ${order.delivery.name}` : `Chez ${order.storeName}`} · {when(order.createdAt)}
           </Text>
         </View>
+
+        {order.dispute ? (
+          <View style={[styles.dispute, !disputeActive && styles.disputeDone]}>
+            <TriangleAlert size={18} color={disputeActive ? colors.promo : colors.textSecondary} strokeWidth={2} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.disputeTitle}>{disputeActive ? 'Problème signalé' : 'Problème réglé par l’équipe BoutiQ'}</Text>
+              <Text style={styles.disputeText}>« {order.dispute.reason} »</Text>
+              <Text style={styles.disputeText}>
+                {disputeActive
+                  ? seller
+                    ? 'L’équipe BoutiQ va vous contacter. L’argent de cette commande reste bloqué jusqu’à sa décision.'
+                    : 'L’équipe BoutiQ va vous contacter. L’argent reste bloqué tant que le problème n’est pas réglé.'
+                  : order.dispute.resolution ?? ''}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+        {!seller && order.status === 'shipped' && !disputeActive ? (
+          <Text style={styles.autoNote}>Sans réponse de votre part, la commande sera considérée comme reçue 7 jours après son expédition.</Text>
+        ) : null}
 
         {order.status !== 'cancelled' ? (
           <Card title="Suivi">
@@ -214,7 +260,7 @@ export default function OrderScreen() {
         )}
       </ScrollView>
 
-      {(primary || secondary || error) && (
+      {(primary || secondary || error || canDispute) && (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {primary && <PrimaryButton label={busy ? 'Un instant…' : primary.label} onPress={() => setPending(primary)} disabled={busy} variant="caramel" style={{ height: 56 }} />}
@@ -223,8 +269,38 @@ export default function OrderScreen() {
               {secondary.label}
             </Text>
           )}
+          {canDispute && (
+            <Text style={[styles.danger, busy && { opacity: 0.4 }]} onPress={busy ? undefined : () => setDisputeOpen(true)} accessibilityRole="button">
+              Signaler un problème
+            </Text>
+          )}
         </View>
       )}
+
+      <StoreSheet
+        visible={disputeOpen}
+        title="Signaler un problème"
+        subtitle="Colis non reçu, article abîmé ou différent… L’équipe BoutiQ contacte le vendeur et vous. L’argent reste bloqué en attendant."
+        onClose={() => setDisputeOpen(false)}
+      >
+        <TextInput
+          value={disputeText}
+          onChangeText={(t) => setDisputeText(t.slice(0, 500))}
+          placeholder="Expliquez ce qui ne va pas"
+          placeholderTextColor={colors.textMuted}
+          multiline
+          style={styles.disputeInput}
+          accessibilityLabel="Description du problème"
+        />
+        {disputeError ? <Text style={styles.error}>{disputeError}</Text> : null}
+        <SheetAction
+          icon={<TriangleAlert size={18} color={colors.white} strokeWidth={2.2} />}
+          tint={colors.promo}
+          label={busy ? 'Envoi…' : 'Envoyer à l’équipe BoutiQ'}
+          onPress={sendDispute}
+        />
+        <SheetAction icon={<X size={18} color={colors.cognac} strokeWidth={2} />} label="Retour" onPress={() => setDisputeOpen(false)} />
+      </StoreSheet>
 
       <StoreSheet visible={!!pending} title={pending?.label ?? ''} subtitle={pending?.confirm} onClose={() => setPending(null)}>
         {pending && (
@@ -272,6 +348,12 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  dispute: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.promo, backgroundColor: colors.surface },
+  disputeDone: { borderColor: colors.border },
+  disputeTitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.text },
+  disputeText: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19, color: colors.textSoft },
+  disputeInput: { minHeight: 110, padding: 12, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.field, fontFamily: fonts.regular, fontSize: 15, color: colors.text, textAlignVertical: 'top' },
+  autoNote: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17, color: colors.textSecondary, textAlign: 'center', paddingHorizontal: 8 },
   statusCard: { padding: 16, borderRadius: radii.xl, gap: 4 },
   statusLabel: { fontFamily: fonts.bold, fontSize: 20 },
   statusText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.textSoft },

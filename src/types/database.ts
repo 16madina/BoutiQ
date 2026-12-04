@@ -252,6 +252,10 @@ export type Database = {
           discount: number;
           delivery_fee: number | null;
           delivery_delay: string | null;
+          dispute_opened_at: string | null;
+          dispute_reason: string | null;
+          dispute_resolved_at: string | null;
+          dispute_resolution: string | null;
           id: string;
           paid_at: string | null;
           paid_env: string | null;
@@ -321,6 +325,9 @@ export type Database = {
           store_id: string;
           updated_at?: string;
           variants?: Json;
+          /** Stock relu la dernière fois par le vendeur : le serveur n'applique que l'écart (jamais stocké). */
+          stock_base?: number | null;
+          variants_base?: Json | null;
         };
         Update: Partial<Database['public']['Tables']['products']['Insert']>;
         Relationships: [
@@ -512,6 +519,14 @@ export type Database = {
       // Inscription et vérification de l'e-mail (migration 20261203090000).
       account_status: { Args: Record<string, never>; Returns: Json };
       verify_email: { Args: { p_token: string }; Returns: Json };
+      // Sécurité de l'argent (migration 20261203120000).
+      open_order_dispute: { Args: { p_order_id: string; p_reason: string }; Returns: undefined };
+      admin_list_disputes: { Args: Record<string, never>; Returns: Json };
+      admin_resolve_dispute: { Args: { p_order_id: string; p_decision: string; p_note: string }; Returns: undefined };
+      admin_list_refunds: { Args: Record<string, never>; Returns: Json };
+      admin_mark_refunded: { Args: { p_order_id: string; p_note: string }; Returns: undefined };
+      admin_list_payouts_review: { Args: Record<string, never>; Returns: Json };
+      admin_resolve_payout: { Args: { p_payout_id: string; p_outcome: string; p_ref?: string }; Returns: undefined };
       // Modération (migration 20261113090000_store_moderation) : ajouté à la main, à régénérer après application.
       admin_list_stores: {
         Args: { p_status?: Enums['store_status'] };

@@ -253,3 +253,124 @@ export const PUSH_TEMPLATES: PushTemplate[] = [
 export function fillTemplate(text: string, values: Record<string, string>) {
   return text.replace(/\{(\w+)\}/g, (_, k: string) => values[k]?.trim() || `{${k}}`);
 }
+
+/* ------------------------------------------------------- Litiges, remboursements, retraits */
+
+export interface AdminDispute {
+  id: string;
+  store: string;
+  total: number;
+  status: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  reason: string;
+  openedAt: string;
+  buyerName: string;
+  buyerPhone: string;
+  sellerPhone?: string;
+}
+
+export interface AdminRefund {
+  orderId: string;
+  store: string;
+  total: number;
+  buyerName: string;
+  phone?: string;
+  channel?: string;
+  env: string;
+  cancelledAt?: string;
+  refundStatus?: 'pending' | 'processing' | 'paid' | 'failed';
+  refundError?: string;
+}
+
+export interface AdminPayoutReview {
+  id: string;
+  store: string;
+  amount: number;
+  fee: number;
+  phone: string;
+  channel: string;
+  env: string;
+  attempts: number;
+  error?: string;
+  createdAt: string;
+}
+
+type Raw = Record<string, unknown>;
+const str = (v: unknown) => (v == null ? '' : String(v));
+
+export async function fetchDisputes(): Promise<AdminDispute[]> {
+  await ensureSession();
+  const { data, error } = await db().rpc('admin_list_disputes');
+  if (error) fail(error);
+  return ((data ?? []) as Raw[]).map((r) => ({
+    id: str(r.id),
+    store: str(r.store),
+    total: Number(r.total),
+    status: str(r.status),
+    paymentMethod: str(r.payment_method),
+    paymentStatus: str(r.payment_status),
+    reason: str(r.reason),
+    openedAt: str(r.opened_at),
+    buyerName: str(r.buyer_name),
+    buyerPhone: str(r.buyer_phone),
+    sellerPhone: r.seller_phone ? str(r.seller_phone) : undefined,
+  }));
+}
+
+/** « release » : le vendeur est payé (commande reçue) ; « refund » : commande annulée, client à rembourser. */
+export async function resolveDispute(orderId: string, decision: 'release' | 'refund', note: string) {
+  await ensureSession();
+  const { error } = await db().rpc('admin_resolve_dispute', { p_order_id: orderId, p_decision: decision, p_note: note });
+  if (error) fail(error);
+}
+
+export async function fetchRefunds(): Promise<AdminRefund[]> {
+  await ensureSession();
+  const { data, error } = await db().rpc('admin_list_refunds');
+  if (error) fail(error);
+  return ((data ?? []) as Raw[]).map((r) => ({
+    orderId: str(r.order_id),
+    store: str(r.store),
+    total: Number(r.total),
+    buyerName: str(r.buyer_name),
+    phone: r.phone ? str(r.phone) : undefined,
+    channel: r.channel ? str(r.channel) : undefined,
+    env: str(r.env),
+    cancelledAt: r.cancelled_at ? str(r.cancelled_at) : undefined,
+    refundStatus: (r.refund_status as AdminRefund['refundStatus']) ?? undefined,
+    refundError: r.refund_error ? str(r.refund_error) : undefined,
+  }));
+}
+
+/** Remboursement fait hors de l'application : l'équipe le note (le client est prévenu). */
+export async function markRefunded(orderId: string, note: string) {
+  await ensureSession();
+  const { error } = await db().rpc('admin_mark_refunded', { p_order_id: orderId, p_note: note });
+  if (error) fail(error);
+}
+
+export async function fetchPayoutsReview(): Promise<AdminPayoutReview[]> {
+  await ensureSession();
+  const { data, error } = await db().rpc('admin_list_payouts_review');
+  if (error) fail(error);
+  return ((data ?? []) as Raw[]).map((r) => ({
+    id: str(r.id),
+    store: str(r.store),
+    amount: Number(r.amount),
+    fee: Number(r.fee),
+    phone: str(r.phone),
+    channel: str(r.channel),
+    env: str(r.env),
+    attempts: Number(r.attempts ?? 0),
+    error: r.error ? str(r.error) : undefined,
+    createdAt: str(r.created_at),
+  }));
+}
+
+/** Retrait à vérifier : « paid » (bien reçu par le vendeur), « failed » (jamais parti : l'argent revient), « retry » (renvoyer). */
+export async function resolvePayout(payoutId: string, outcome: 'paid' | 'failed' | 'retry', ref?: string) {
+  await ensureSession();
+  const { error } = await db().rpc('admin_resolve_payout', { p_payout_id: payoutId, p_outcome: outcome, p_ref: ref });
+  if (error) fail(error);
+}

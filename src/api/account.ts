@@ -201,6 +201,8 @@ export interface Order {
   shippedAt?: string;
   deliveredAt?: string;
   cancelledAt?: string;
+  /** Problème signalé par le client : l'argent reste bloqué jusqu'à la décision de l'équipe. */
+  dispute?: { openedAt: string; reason: string; resolvedAt?: string; resolution?: string };
   /** La personne connectée est le vendeur de cette commande. */
   asSeller: boolean;
 }
@@ -238,6 +240,14 @@ function toOrder(
       address: r.delivery_address ?? undefined,
     },
     note: r.note ?? undefined,
+    dispute: r.dispute_opened_at
+      ? {
+          openedAt: r.dispute_opened_at,
+          reason: r.dispute_reason ?? "",
+          resolvedAt: r.dispute_resolved_at ?? undefined,
+          resolution: r.dispute_resolution ?? undefined,
+        }
+      : undefined,
     items: r.order_items.map((i) => ({
       id: i.id,
       productId: i.product_id,
@@ -512,4 +522,12 @@ export function timeAgo(iso: string) {
     day: "numeric",
     month: "long",
   });
+}
+
+/** Client : signale un problème sur une commande confirmée ou en route (l'argent reste bloqué). */
+export async function openOrderDispute(orderId: string, reason: string) {
+  if (!supabase) throw new Error("Connexion indisponible.");
+  await ensureSession();
+  const { error } = await supabase.rpc("open_order_dispute", { p_order_id: orderId, p_reason: reason.trim() });
+  if (error) throw new Error(error.code === "P0001" ? error.message : "Envoi impossible. Vérifiez votre connexion et réessayez.");
 }
