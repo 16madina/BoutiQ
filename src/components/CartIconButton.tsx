@@ -5,11 +5,12 @@ import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
 
 import { CircleIconButton } from '@/components/CircleIconButton';
+import { GlassIconButton } from '@/design/components/GlassIconButton';
 import { useCartCount } from '@/store/useShop';
 import { colors, fonts } from '@/theme';
 
 /** Icône panier avec compteur qui « rebondit » à chaque ajout. */
-export function CartIconButton({ variant = 'surface' }: { variant?: 'surface' | 'glass' }) {
+export function CartIconButton({ variant = 'surface', size }: { variant?: 'surface' | 'glass' | 'frosted'; size?: number }) {
   const count = useCartCount();
   const prev = useRef(count);
   const bump = useSharedValue(1);
@@ -23,18 +24,28 @@ export function CartIconButton({ variant = 'surface' }: { variant?: 'surface' | 
 
   const badgeStyle = useAnimatedStyle(() => ({ transform: [{ scale: bump.value }] }));
 
-  return (
-    <CircleIconButton
-      variant={variant}
-      onPress={() => router.push('/cart')}
-      accessibilityLabel={`Panier, ${count} article${count > 1 ? 's' : ''}`}
-    >
+  const label = `Panier, ${count} article${count > 1 ? 's' : ''}`;
+  const content = (
+    <>
       <ShoppingCart size={21} strokeWidth={1.7} color={colors.text} />
       {count > 0 && (
         <Animated.View style={[styles.badge, badgeStyle]}>
           <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
         </Animated.View>
       )}
+    </>
+  );
+  // « frosted » : verre dépoli, posé sur une photo (fiche produit).
+  if (variant === 'frosted') {
+    return (
+      <GlassIconButton onPress={() => router.push('/cart')} accessibilityLabel={label} size={size}>
+        {content}
+      </GlassIconButton>
+    );
+  }
+  return (
+    <CircleIconButton variant={variant} size={size} onPress={() => router.push('/cart')} accessibilityLabel={label}>
+      {content}
     </CircleIconButton>
   );
 }

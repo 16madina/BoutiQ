@@ -2,6 +2,7 @@ import { Heart } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { GlassBackdrop } from '@/design/components/GlassIconButton';
 import { useIsFavorite, useShop } from '@/store/useShop';
 import { colors, shadows } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -9,6 +10,8 @@ import { haptics } from '@/utils/haptics';
 interface Props {
   productId: string;
   size?: number;
+  /** Verre dépoli (sur une grande photo). */
+  glass?: boolean;
 }
 
 const SPARKS = 6;
@@ -26,7 +29,7 @@ function Spark({ burst, index, radius }: { burst: SharedValue<number>; index: nu
   return <Animated.View pointerEvents="none" style={[styles.spark, index % 2 ? { backgroundColor: colors.gold } : null, style]} />;
 }
 
-export function FavoriteButton({ productId, size = 34 }: Props) {
+export function FavoriteButton({ productId, size = 34, glass }: Props) {
   const isFavorite = useIsFavorite(productId);
   const toggleFavorite = useShop((s) => s.toggleFavorite);
   const reduce = useReducedMotion();
@@ -53,8 +56,9 @@ export function FavoriteButton({ productId, size = 34 }: Props) {
       accessibilityRole="button"
       accessibilityState={{ selected: isFavorite }}
       accessibilityLabel={isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-      style={[styles.button, { width: size, height: size, borderRadius: size / 2 }]}
+      style={[styles.button, { width: size, height: size, borderRadius: size / 2 }, glass && { backgroundColor: 'transparent' }]}
     >
+      {glass ? <GlassBackdrop radius={size / 2} /> : null}
       <View pointerEvents="none" style={styles.sparks}>
         {Array.from({ length: SPARKS }, (_, i) => (
           <Spark key={i} burst={burst} index={i} radius={size * 0.75} />
