@@ -5,7 +5,7 @@ import { colors, fonts, radii } from '@/theme';
 export function DiscountBadge({ percent, size = 'sm' }: { percent: number; size?: 'sm' | 'md' }) {
   return (
     <View style={[styles.badge, size === 'md' && styles.badgeMd]}>
-      <Text style={[styles.text, size === 'md' && styles.textMd]}>-{percent}%</Text>
+      <Text style={[styles.text, size === 'md' && styles.textMd]}>-{percent}{'\u00a0'}%</Text>
     </View>
   );
 }

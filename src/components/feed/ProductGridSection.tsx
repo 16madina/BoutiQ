@@ -41,7 +41,7 @@ const TITLES: Record<string, string> = {
  * variées, une carte immersive de temps en temps. Chaque produit rejoint la colonne la moins
  * haute (pas de trou), et les cartes apparaissent l'une après l'autre.
  */
-export function ProductGridSection({ title, products, offset = 0 }: { title?: string; products: Product[]; offset?: number }) {
+export function ProductGridSection({ title, products, offset = 0, kicker }: { title?: string; products: Product[]; offset?: number; kicker?: string }) {
   const { columns, gap, cardWidth } = useMasonryMetrics();
   const reduce = useReducedMotion();
   const cols = useMemo(() => {
@@ -60,7 +60,7 @@ export function ProductGridSection({ title, products, offset = 0 }: { title?: st
 
   return (
     <View>
-      {title ? <FeedHeader kicker={TITLES[title]} title={title} serif /> : null}
+      {title ? <FeedHeader kicker={kicker ?? TITLES[title]} title={title} serif /> : null}
       <View style={{ flexDirection: 'row', gap, paddingHorizontal: spacing.screen }}>
         {cols.map((list, c) => (
           <View key={c} style={{ width: cardWidth, gap: gap + 2, paddingTop: c === 1 && columns > 1 ? 18 : 0 }}>

@@ -12,6 +12,8 @@ interface Props {
   size?: number;
   /** Verre dépoli (sur une grande photo). */
   glass?: boolean;
+  /** Sans fond (posé dans une capsule qui a déjà le sien). */
+  bare?: boolean;
 }
 
 const SPARKS = 6;
@@ -29,7 +31,7 @@ function Spark({ burst, index, radius }: { burst: SharedValue<number>; index: nu
   return <Animated.View pointerEvents="none" style={[styles.spark, index % 2 ? { backgroundColor: colors.gold } : null, style]} />;
 }
 
-export function FavoriteButton({ productId, size = 34, glass }: Props) {
+export function FavoriteButton({ productId, size = 34, glass, bare }: Props) {
   const isFavorite = useIsFavorite(productId);
   const toggleFavorite = useShop((s) => s.toggleFavorite);
   const reduce = useReducedMotion();
@@ -56,7 +58,7 @@ export function FavoriteButton({ productId, size = 34, glass }: Props) {
       accessibilityRole="button"
       accessibilityState={{ selected: isFavorite }}
       accessibilityLabel={isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-      style={[styles.button, { width: size, height: size, borderRadius: size / 2 }, glass && { backgroundColor: 'transparent' }]}
+      style={[styles.button, { width: size, height: size, borderRadius: size / 2 }, (glass || bare) && { backgroundColor: 'transparent' }, bare && styles.bare]}
     >
       {glass ? <GlassBackdrop radius={size / 2} /> : null}
       <View pointerEvents="none" style={styles.sparks}>
@@ -78,6 +80,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadows.button,
   },
+  bare: { shadowOpacity: 0, elevation: 0, boxShadow: 'none' } as never,
   sparks: { position: 'absolute', width: 0, height: 0, alignItems: 'center', justifyContent: 'center', left: '50%', top: '50%' },
   spark: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: colors.favorite },
 });

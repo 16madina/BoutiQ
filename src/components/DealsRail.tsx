@@ -32,7 +32,7 @@ function DealCard({ product }: { product: Product }) {
         </Text>
         {percent ? (
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>-{percent}{' '}% de rabais</Text>
+            <Text style={styles.badgeText}>-{percent}{' '}% de réduction</Text>
           </View>
         ) : null}
         <Text style={styles.limited}>Promotion</Text>

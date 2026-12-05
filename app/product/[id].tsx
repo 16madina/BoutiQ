@@ -5,9 +5,9 @@ import {
   Check,
   ChevronLeft,
   CircleHelp,
-  CreditCard,
   Flag,
   ListChecks,
+  MessageCircle,
   SearchX,
   Share2,
   ShieldCheck,
@@ -17,13 +17,14 @@ import {
   TicketPercent,
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSequence, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { getCategory, getStore, moreFromStore, peekProduct, similarProducts } from "@/api/catalog";
+import { getCategory, getStore, peekProduct } from "@/api/catalog";
 import { openConversation } from "@/api/messages";
 import { promoSummary, usePublicPromos } from "@/api/promo";
+import { recommendationsFor } from "@/api/recommend";
 import { useRemoteCatalog } from "@/api/remoteCatalog";
 import { blockStore } from "@/api/safety";
 import { getStorefront } from "@/api/storefront";
@@ -38,11 +39,14 @@ import { ProductRail } from "@/components/ProductRail";
 import { useSafetyFlow } from "@/components/SafetySheets";
 import { DeliveryInfo } from "@/components/product/DeliveryInfo";
 import { ProductGallery } from "@/components/product/ProductGallery";
+import { ProtectionDetails, ReviewsSummary } from "@/components/product/ProductTrust";
 import { StoreShowcase } from "@/components/product/StoreShowcase";
+import { VariantPicker } from "@/components/product/VariantPicker";
 import {
   ChoiceChip,
   Collapsible,
   ColorSwatch,
+  GlassBackdrop,
   GlassIconButton,
   PromoBadge,
   QuantityStepper,
@@ -55,6 +59,8 @@ import {
   useReducedMotion,
 } from "@/design";
 import { trackAd } from "@/feed/campaigns";
+import { supabaseEnabled } from "@/lib/supabase";
+import { useAuth } from "@/store/useAuth";
 import { useHistory } from "@/store/useHistory";
 import { useProfile } from "@/store/useProfile";
 import { useSeller } from "@/store/useSeller";
@@ -65,6 +71,7 @@ import { discountPercent, formatFCFA } from "@/utils/format";
 import { haptics } from "@/utils/haptics";
 import { demoGallery, photoUrl, productImageUri } from "@/utils/images";
 import { COLOR_PRESETS } from "@/utils/productForm";
+import { findVariant, variantDimensions } from "@/utils/variants";
 
 const LOW_STOCK = 5;
 /** La feuille d'informations chevauche le bas de la galerie. */
@@ -81,19 +88,10 @@ function priceParts(value: number): [string, string] {
 
 type Method = "online" | "cash_on_delivery" | "mobile_money";
 const ALL_METHODS: Method[] = ["online", "cash_on_delivery", "mobile_money"];
-
-/** Modes de paiement réellement acceptés par la boutique (réglage du vendeur). */
-function paymentText(methods?: Method[]) {
+const paymentSummaryText = (methods?: Method[]) => {
   const m = methods?.length ? methods : ALL_METHODS;
-  const parts = [
-    m.includes("online") && "Mobile Money en ligne",
-    m.includes("cash_on_delivery") && "espèces à la livraison",
-    m.includes("mobile_money") && "Mobile Money à la livraison",
-  ].filter(Boolean) as string[];
-  const t = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} ou ${parts[parts.length - 1]}` : parts[0];
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
-const paymentTitle = (methods?: Method[]) => ((methods?.length ? methods : ALL_METHODS).includes("online") ? "Paiement protégé" : "Paiement à la livraison");
+  return m.includes("online") ? "Paiement en ligne protégé ou à la livraison" : "Paiement à la livraison";
+};
 
 function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
   return (
@@ -112,10 +110,10 @@ function ProductPageSkeleton() {
     <View style={styles.screen}>
       <SkeletonBlock style={{ width, height: Math.round(height * 0.48) }} />
       <View style={[styles.sheet, { alignItems: "flex-start", gap: 14 }]}>
-        <SkeletonBlock style={{ width: 90, height: 12, borderRadius: 6 }} />
         <SkeletonBlock style={{ width: "80%", height: 28, borderRadius: 8 }} />
         <SkeletonBlock style={{ width: 150, height: 30, borderRadius: 8 }} />
-        <SkeletonBlock style={{ width: "100%", height: 90, borderRadius: radii.lg }} />
+        <SkeletonBlock style={{ width: 110, height: 24, borderRadius: 12 }} />
+        <SkeletonBlock style={{ width: "100%", height: 110, borderRadius: radii.lg }} />
       </View>
     </View>
   );
@@ -136,7 +134,7 @@ export default function ProductScreen() {
   const product = peekProduct(id);
   const catalogStatus = useRemoteCatalog((s) => s.status);
   if (!product && (catalogStatus === "idle" || catalogStatus === "loading")) return <ProductPageSkeleton />;
-  return <ProductView product={product} ad={ad} />;
+  return <ProductView key={product?.id ?? id} product={product} ad={ad} />;
 }
 
 function ProductView({ product, ad }: { product: Product | undefined; ad?: string }) {
@@ -144,17 +142,19 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
   const addToCart = useShop((s) => s.addToCart);
+  const signedIn = useAuth((s) => !!s.session) || !supabaseEnabled;
   // Ville du client (profil) : le prix de livraison pour chez lui est mis en avant.
   const buyerCity = useProfile((s) => s.city);
   const ownSlug = useSeller((s) => s.store?.slug);
   const syncedAt = useRemoteCatalog((s) => s.syncedAt);
   const recentIds = useHistory((s) => s.products);
   const [size, setSize] = useState<string | undefined>();
-  const [variant, setVariant] = useState<string | undefined>();
+  const [picks, setPicks] = useState<(string | undefined)[]>([]);
   const [pickedColor, setPickedColor] = useState<string | undefined>();
   const [quantity, setQuantity] = useState(1);
   const [choiceError, setChoiceError] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
+  const [opening, setOpening] = useState(false);
   const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -168,18 +168,9 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
   const enter2 = useEnter(2);
   const fade = useFade();
 
-  // « Vous aimerez aussi » : sans répéter les articles de la même boutique (déjà montrés au-dessus).
-  const similar = useMemo(
-    () => {
-      if (!product) return { items: [] as Product[], samePrice: false };
-      const res = similarProducts(product);
-      return { ...res, items: res.items.filter((p) => p.storeId !== product.storeId) };
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [product?.id, syncedAt],
-  );
-  const fromStore = useMemo(
-    () => (product ? moreFromStore(product) : []),
+  // Recommandations : même famille de produits, caractéristiques communes, complémentaires, puis catégorie.
+  const recos = useMemo(
+    () => (product ? recommendationsFor(product) : { sameStore: [], similar: [] }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [product?.id, syncedAt],
   );
@@ -274,41 +265,62 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
       ? [productImageUri(product, width, galleryHeight / width)]
       : demoGallery(product.photoId, width, galleryHeight / width);
 
-  const needsSize = !!product.sizes?.length;
-  const needsVariant = !!product.variants?.length;
-  // Avec des variantes (« Rouge · M »), la couleur fait déjà partie du choix.
-  const colorChoice = !needsVariant && !!product.colors?.length;
+  // Variantes saisies par le vendeur, découpées en dimensions (Couleur, Taille, Longueur…).
+  const variants = product.variants ?? [];
+  const dims = variantDimensions(variants, product.colors, product.sizes);
+  const hasVariants = dims.length > 0;
+  const chosen = hasVariants ? findVariant(variants, dims, dims.map((_, i) => picks[i])) : undefined;
+  // Sans variantes : tailles et couleurs simples ; avec variantes, elles en font déjà partie.
+  const needsSize = !!product.sizes?.length && (!hasVariants || !dims.some((d) => d.kind === "size"));
+  const colorChoice = !hasVariants && !!product.colors?.length;
   const color = colorChoice ? (product.colors!.length === 1 ? product.colors![0] : pickedColor) : undefined;
-  const chosen = product.variants?.find((v) => v.label === variant);
-  const soldOut = product.stock === 0 && !needsVariant;
+
+  const soldOut = hasVariants ? variants.every((v) => v.stock <= 0) : product.stock === 0;
   const canBuy = !soldOut && product.salesEnabled !== false;
 
-  const price = chosen?.price ?? product.price;
-  const oldPrice = chosen ? undefined : product.oldPrice;
+  const prices = variants.map((v) => v.price);
+  const fromPrice = hasVariants && !chosen && new Set(prices).size > 1 ? Math.min(...prices) : undefined;
+  const price = chosen?.price ?? fromPrice ?? (hasVariants ? prices[0] : product.price);
+  const oldPrice = hasVariants ? undefined : product.oldPrice;
   const percent = discountPercent(price, oldPrice);
   const [amount, currency] = priceParts(price);
-  const available = chosen?.stock ?? product.stock;
+  const available = hasVariants ? chosen?.stock : product.stock;
   const maxQuantity = Math.max(1, Math.min(available ?? 99, 99));
   const count = Math.min(quantity, maxQuantity);
 
+  const pick = (dim: number, value: string) => {
+    setPicks((prev) => {
+      const next = dims.map((_, i) => prev[i]);
+      next[dim] = next[dim] === value ? undefined : value;
+      return next;
+    });
+    setChoiceError(null);
+  };
+
+  const missingChoice = (): string | null => {
+    if (hasVariants && !chosen) {
+      const missing = dims.find((_, i) => !picks[i]);
+      return missing ? `Choisissez : ${missing.name.toLowerCase()}.` : "Cette combinaison n’est pas disponible.";
+    }
+    if (colorChoice && !color) return "Choisissez une couleur.";
+    if (needsSize && !size) return "Choisissez votre taille.";
+    return null;
+  };
+
   const onAdd = (buyNow = false) => {
-    if (needsVariant && !variant) {
+    const missing = missingChoice();
+    if (missing) {
       haptics.light();
-      setChoiceError("Choisissez une option avant de continuer.");
+      setChoiceError(missing);
       return;
     }
-    if (colorChoice && !color) {
+    if (hasVariants && (chosen?.stock ?? 0) <= 0) {
       haptics.light();
-      setChoiceError("Choisissez une couleur avant de continuer.");
-      return;
-    }
-    if (needsSize && !size) {
-      haptics.light();
-      setChoiceError("Choisissez votre taille avant de continuer.");
+      setChoiceError("Cette option est épuisée.");
       return;
     }
     setChoiceError(null);
-    for (let i = 0; i < count; i += 1) addToCart(product.id, size, variant, color);
+    for (let i = 0; i < count; i += 1) addToCart(product.id, size, chosen?.label, color);
     // Arrivée par une annonce sponsorisée : l'ajout au panier lui est attribué.
     if (ad) trackAd({ id: ad }, "add_to_cart");
     haptics.success();
@@ -324,16 +336,25 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
 
   const onShare = () => Share.share({ message: `${product.name} sur BoutiQ — ${Linking.createURL(`/product/${product.id}`)}` }).catch(() => {});
 
+  // Messagerie : la conversation s'ouvre avec l'article rappelé et un premier message modifiable.
   const onMessage = async () => {
-    if (!store?.remoteId) return;
+    if (!store?.remoteId || opening) return;
+    if (!signedIn) {
+      router.push({ pathname: "/auth", params: { next: `/product/${product.id}` } });
+      return;
+    }
     haptics.light();
+    setOpening(true);
     try {
       const conversation = await openConversation(store.remoteId);
-      router.push({ pathname: "/chat/[id]", params: { id: conversation, title: store.name, sub: "Boutique" } });
+      router.push({ pathname: "/chat/[id]", params: { id: conversation, title: store.name, sub: "Boutique", productId: product.id } });
     } catch (e) {
       Alert.alert("Message impossible", (e as Error).message);
+    } finally {
+      setOpening(false);
     }
   };
+  const canMessage = !isOwn && !!store?.remoteId;
 
   // Caractéristiques réelles uniquement (rien d'inventé).
   const details: [string, string][] = [
@@ -341,13 +362,15 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
     ...(product.collection ? ([["Collection", product.collection]] as [string, string][]) : []),
     ...(product.colors?.length ? ([["Couleurs", product.colors.join(", ")]] as [string, string][]) : []),
     ...(product.sizes?.length ? ([["Tailles", product.sizes.join(", ")]] as [string, string][]) : []),
+    ...(hasVariants ? ([["Options", variants.map((v) => v.label).join(", ")]] as [string, string][]) : []),
     ...(store ? ([["Expédié depuis", [store.city, store.country].filter(Boolean).join(", ")]] as [string, string][]) : []),
   ];
+  const longDescription = product.description.length > 180;
   const kicker = [category?.name, product.collection].filter(Boolean).join(" · ");
 
   return (
     <View style={styles.screen}>
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 + insets.bottom }}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 150 + insets.bottom }}>
         <ProductGallery
           images={photos}
           width={width}
@@ -359,10 +382,12 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
 
         <View style={styles.sheet}>
           <View style={[styles.column, { width: contentWidth }]}>
-            {/* Catégorie, nom, note, prix, disponibilité */}
+            {/* 1. Nom, note, prix, disponibilité */}
             <Animated.View entering={enter0} style={{ gap: 10 }}>
               {kicker ? <Text style={styles.kicker}>{kicker.toUpperCase()}</Text> : null}
-              <Text style={styles.name}>{product.name}</Text>
+              <Text style={styles.name} accessibilityRole="header">
+                {product.name}
+              </Text>
               {product.reviewsCount > 0 ? (
                 <View style={styles.rating}>
                   <Stars rating={product.rating} />
@@ -372,19 +397,22 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
                 </View>
               ) : null}
               <View style={styles.priceRow}>
+                {fromPrice ? <Text style={styles.fromLabel}>À partir de</Text> : null}
                 <Animated.View key={price} entering={fade} style={styles.priceMain}>
                   <Text style={text.priceHero}>{amount}</Text>
                   <Text style={[text.priceHeroCurrency, { marginBottom: 5 }]}>{currency}</Text>
                 </Animated.View>
                 {percent && oldPrice ? (
                   <View style={styles.oldBlock}>
-                    <Text style={styles.oldPrice}>{formatFCFA(oldPrice)}</Text>
+                    <Text style={styles.oldPrice} accessibilityLabel={`Ancien prix ${formatFCFA(oldPrice)}`}>
+                      {formatFCFA(oldPrice)}
+                    </Text>
                     <PromoBadge percent={percent} size="sm" />
                   </View>
                 ) : null}
               </View>
               {percent && oldPrice ? <Text style={styles.saving}>Vous économisez {formatFCFA(oldPrice - price)}</Text> : null}
-              {product.salesEnabled !== false ? <StockPill stock={needsVariant && !chosen ? undefined : available} low={LOW_STOCK} /> : null}
+              {product.salesEnabled !== false && (!hasVariants || chosen || soldOut) ? <StockPill stock={soldOut ? 0 : available} low={LOW_STOCK} /> : null}
             </Animated.View>
 
             {/* Offres et codes promo de la boutique */}
@@ -428,31 +456,12 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
               </Animated.View>
             ) : null}
 
-            {/* Choix : options, couleurs, tailles, quantité (seulement ce que le vendeur propose) */}
-            {needsVariant || product.colors?.length || needsSize || canBuy ? (
+            {/* 2. Variantes et quantité (seulement ce que le vendeur propose) */}
+            {hasVariants || product.colors?.length || needsSize || canBuy ? (
               <Animated.View entering={enter1} style={styles.choices}>
-                {needsVariant ? (
-                  <View style={{ gap: 12 }}>
-                    <BlockTitle title="Option" value={variant} />
-                    <View style={styles.wrap}>
-                      {product.variants!.map((v) => (
-                        <ChoiceChip
-                          key={v.label}
-                          label={v.label}
-                          detail={v.stock <= 0 ? "Épuisé" : formatFCFA(v.price)}
-                          selected={v.label === variant}
-                          disabled={v.stock <= 0}
-                          onPress={() => {
-                            setVariant(v.label);
-                            setChoiceError(null);
-                          }}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                ) : null}
+                {hasVariants ? <VariantPicker variants={variants} dims={dims} picked={dims.map((_, i) => picks[i])} onPick={pick} /> : null}
 
-                {product.colors?.length ? (
+                {!hasVariants && product.colors?.length ? (
                   <View style={{ gap: 10 }}>
                     <BlockTitle title={colorChoice ? "Couleur" : "Couleurs disponibles"} value={colorChoice ? color : undefined} />
                     <View style={[styles.wrap, { gap: 6 }]}>
@@ -486,7 +495,7 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
                           label={s}
                           selected={s === size}
                           onPress={() => {
-                            setSize(s);
+                            setSize(s === size ? undefined : s);
                             setChoiceError(null);
                           }}
                         />
@@ -504,18 +513,18 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
               </Animated.View>
             ) : null}
 
-            {/* Livraison : destination, prix et date estimée */}
+            {/* 3. Livraison : zones, frais et délais fixés par le vendeur */}
             <Animated.View entering={enter2}>
-              <DeliveryInfo zones={product.deliveryZones} note={product.deliveryNote} fallback={store?.delivery ?? "Livraison locale et régionale"} city={buyerCity || undefined} />
+              <DeliveryInfo zones={product.deliveryZones} note={product.deliveryNote} fallback="Frais et délai à convenir avec le vendeur avant l’envoi." city={buyerCity || undefined} />
             </Animated.View>
 
-            {/* La boutique : une vraie mini-vitrine */}
-            {store ? <StoreShowcase store={store} excludeId={product.id} own={isOwn} onMessage={store.remoteId ? onMessage : undefined} /> : null}
-
-            {/* Description et informations, en sections extensibles (jamais vides) */}
+            {/* 4. Paiement et protection, puis description et caractéristiques */}
             <View style={{ gap: 10 }}>
+              <Collapsible title="Paiement et protection" icon={ShieldCheck} summary={paymentSummaryText(store?.paymentMethods)}>
+                <ProtectionDetails methods={store?.paymentMethods} />
+              </Collapsible>
               {product.description ? (
-                <Collapsible title="À propos du produit" icon={CircleHelp} summary={product.description} defaultOpen>
+                <Collapsible title="À propos du produit" icon={CircleHelp} summary={product.description} defaultOpen={!longDescription}>
                   <Text style={text.body}>{product.description}</Text>
                 </Collapsible>
               ) : null}
@@ -538,29 +547,27 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
                   </View>
                 </Collapsible>
               ) : null}
-              <Collapsible title={paymentTitle(store?.paymentMethods)} icon={CreditCard} summary={paymentText(store?.paymentMethods)}>
-                <View style={styles.payRow}>
-                  <ShieldCheck size={18} strokeWidth={1.7} color={colors.success} />
-                  <Text style={[text.body, { flex: 1 }]}>
-                    {paymentText(store?.paymentMethods)}.
-                    {(store?.paymentMethods?.length ? store.paymentMethods : ALL_METHODS).includes("online")
-                      ? " Payé en ligne, l’argent est gardé par BoutiQ et versé au vendeur une fois la commande reçue."
-                      : ""}
-                  </Text>
-                </View>
-              </Collapsible>
+            </View>
+
+            {/* 5. La boutique : une vraie mini-vitrine */}
+            {store ? <StoreShowcase store={store} excludeId={product.id} own={isOwn} onMessage={canMessage ? onMessage : undefined} /> : null}
+
+            {/* 6. Avis clients : seulement de vrais avis */}
+            <View style={{ gap: 12 }}>
+              <Text style={styles.sectionLabel}>Avis clients</Text>
+              <ReviewsSummary rating={product.rating} count={product.reviewsCount} />
             </View>
           </View>
 
-          {/* Découverte : grilles asymétriques de l'accueil */}
-          {fromStore.length >= 2 ? (
+          {/* 7. Recommandations : grilles asymétriques de l'accueil, sans doublons */}
+          {recos.similar.length >= 2 ? (
             <View style={styles.more}>
-              <ProductGridSection title={store ? `Chez ${store.name}` : "Dans la même boutique"} products={fromStore.slice(0, 6)} offset={1} />
+              <ProductGridSection title="Vous aimerez aussi" products={recos.similar} offset={4} kicker="Sélection pour vous" />
             </View>
           ) : null}
-          {similar.items.length >= 2 ? (
+          {recos.sameStore.length >= 2 ? (
             <View style={styles.more}>
-              <ProductGridSection title="Vous aimerez aussi" products={similar.items.slice(0, 8)} offset={4} />
+              <ProductGridSection title="Dans la même boutique" products={recos.sameStore} offset={1} kicker={store ? `Découvrez aussi chez ${store.name}` : undefined} />
             </View>
           ) : null}
           {recent.length >= 2 ? (
@@ -586,60 +593,76 @@ function ProductView({ product, ad }: { product: Product | undefined; ad?: strin
         </Text>
       </Animated.View>
 
-      {/* Boutons flottants en verre sur la galerie */}
+      {/* Boutons flottants discrets : retour à gauche ; partage et favori réunis, panier à droite */}
       <View style={[styles.topBar, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
-        <GlassIconButton onPress={back} accessibilityLabel="Retour">
+        <GlassIconButton onPress={back} accessibilityLabel="Retour" size={40}>
           <ChevronLeft size={22} strokeWidth={2} color={colors.text} />
         </GlassIconButton>
         <View style={styles.topActions}>
-          <GlassIconButton onPress={onShare} accessibilityLabel="Partager">
-            <Share2 size={18} strokeWidth={1.9} color={colors.text} />
-          </GlassIconButton>
-          <FavoriteButton productId={product.id} size={42} glass />
-          <CartIconButton variant="frosted" size={42} />
+          <View style={styles.capsule}>
+            <GlassBackdrop radius={20} />
+            <Pressable onPress={onShare} accessibilityRole="button" accessibilityLabel="Partager" hitSlop={4} style={styles.capsuleButton}>
+              <Share2 size={17} strokeWidth={1.9} color={colors.text} />
+            </Pressable>
+            <View style={styles.capsuleDivider} />
+            <View style={styles.capsuleButton}>
+              <FavoriteButton productId={product.id} size={36} bare />
+            </View>
+          </View>
+          <CartIconButton variant="frosted" size={40} />
         </View>
       </View>
 
-      {/* Barre d'achat flottante */}
+      {/* Barre d'achat flottante : message, ajouter au panier, acheter */}
       <View style={[styles.buyBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <GlassSurface borderRadius={0} />
         {choiceError ? (
-          <View style={[styles.choiceError, { width: contentWidth }]}>
+          <View style={[styles.choiceError, { width: contentWidth }]} accessibilityLiveRegion="polite">
             <Text style={styles.choiceErrorText}>{choiceError}</Text>
           </View>
         ) : null}
-        {soldOut ? (
-          <View style={styles.salesSoon}>
-            <Text style={styles.salesSoonText}>Ce produit est épuisé pour le moment.</Text>
-          </View>
-        ) : product.salesEnabled === false ? (
-          <View style={styles.salesSoon}>
-            <ShieldCheck size={18} strokeWidth={1.7} color={colors.cognac} />
-            <Text style={styles.salesSoonText}>Boutique en cours de vérification — achats bientôt disponibles</Text>
-          </View>
-        ) : (
-          <View style={[styles.buyRow, { width: contentWidth }]}>
-            <View style={styles.total}>
-              <Text style={styles.totalLabel}>{count > 1 ? `Total · ${count} articles` : "Total"}</Text>
-              <Animated.Text key={price * count} entering={fade} style={styles.totalValue} numberOfLines={1}>
-                {formatFCFA(price * count)}
-              </Animated.Text>
+        <View style={[styles.buyRow, { width: contentWidth }]}>
+          {canMessage ? (
+            <PressableScale onPress={onMessage} accessibilityRole="button" accessibilityLabel="Écrire au vendeur" style={styles.messageButton}>
+              <View>{opening ? <ActivityIndicator size="small" color={colors.text} /> : <MessageCircle size={21} strokeWidth={1.9} color={colors.text} />}</View>
+            </PressableScale>
+          ) : null}
+          {soldOut ? (
+            <View style={styles.unavailable}>
+              <Text style={styles.unavailableText}>Épuisé pour le moment</Text>
             </View>
-            <Animated.View style={[{ flex: 1.15 }, popStyle]}>
-              <PressableScale onPress={() => onAdd(false)} accessibilityRole="button" accessibilityLabel="Ajouter au panier" style={styles.addButton}>
-                <LinearGradient colors={added ? [colors.success, colors.success] : gradients.activeTab} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                {/* Enveloppé dans une View : sur le web, le dégradé positionné passerait devant l'icône. */}
-                <View style={styles.addContent}>
-                  {added ? <Check size={18} color={colors.white} strokeWidth={2.4} /> : <ShoppingBag size={18} color={colors.white} strokeWidth={1.9} />}
-                  <Text style={styles.addText}>{added ? "Ajouté" : "Ajouter"}</Text>
+          ) : product.salesEnabled === false ? (
+            <View style={styles.unavailable}>
+              <ShieldCheck size={17} strokeWidth={1.8} color={colors.cognac} />
+              <Text style={styles.unavailableText} numberOfLines={2}>
+                Boutique en vérification : achats bientôt possibles
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Animated.View style={[{ flex: 1 }, popStyle]}>
+                <PressableScale onPress={() => onAdd(false)} accessibilityRole="button" accessibilityLabel={added ? "Ajouté au panier" : "Ajouter au panier"} style={[styles.addButton, added && styles.addButtonDone]}>
+                  <View style={styles.addContent}>
+                    {added ? <Check size={18} color={colors.white} strokeWidth={2.4} /> : <ShoppingBag size={18} color={colors.text} strokeWidth={1.9} />}
+                    <Text style={[styles.addText, added && { color: colors.white }]} numberOfLines={1}>
+                      {added ? "Ajouté" : "Ajouter"}
+                    </Text>
+                  </View>
+                </PressableScale>
+              </Animated.View>
+              <PressableScale onPress={() => onAdd(true)} accessibilityRole="button" accessibilityLabel={`Acheter maintenant, ${formatFCFA(price * count)}`} style={styles.buyNow}>
+                <LinearGradient colors={gradients.activeTab} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                {/* Enveloppé dans une View : sur le web, le dégradé positionné passerait devant le texte. */}
+                <View style={styles.buyContent}>
+                  <Text style={styles.buyNowText}>Acheter</Text>
+                  <Animated.Text key={price * count} entering={fade} style={styles.buyNowPrice} numberOfLines={1}>
+                    {formatFCFA(price * count)}
+                  </Animated.Text>
                 </View>
               </PressableScale>
-            </Animated.View>
-            <PressableScale onPress={() => onAdd(true)} accessibilityRole="button" accessibilityLabel="Acheter maintenant" style={styles.buyNow}>
-              <Text style={styles.buyNowText}>Acheter</Text>
-            </PressableScale>
-          </View>
-        )}
+            </>
+          )}
+        </View>
       </View>
       {!ownProduct && safety.sheets}
     </View>
@@ -650,9 +673,12 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
 
   topBar: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.screen },
-  topActions: { flexDirection: "row", gap: 10 },
-  // Titre entre le bouton retour (gauche) et les trois boutons (droite).
-  header: { position: "absolute", left: 0, right: 0, top: 0, paddingLeft: spacing.screen + 54, paddingRight: spacing.screen + 3 * 42 + 2 * 10 + 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  topActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  capsule: { flexDirection: "row", alignItems: "center", height: 40, borderRadius: 20, paddingHorizontal: 2 },
+  capsuleButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  capsuleDivider: { width: StyleSheet.hairlineWidth, height: 18, backgroundColor: "rgba(25,25,25,0.18)" },
+  // Titre entre le bouton retour (gauche) et les boutons de droite.
+  header: { position: "absolute", left: 0, right: 0, top: 0, paddingLeft: spacing.screen + 52, paddingRight: spacing.screen + 140, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   headerTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
 
   // Feuille d'informations : chevauche la galerie, coins hauts très arrondis.
@@ -660,10 +686,12 @@ const styles = StyleSheet.create({
   column: { gap: 22 },
   kicker: { ...text.kicker },
   name: { ...text.display },
+  sectionLabel: { ...text.section },
   rating: { flexDirection: "row", alignItems: "center", gap: 8 },
   ratingText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.text },
   ratingCount: { fontFamily: fonts.regular, color: colors.textSecondary },
-  priceRow: { flexDirection: "row", alignItems: "flex-end", flexWrap: "wrap", gap: 12 },
+  priceRow: { flexDirection: "row", alignItems: "flex-end", flexWrap: "wrap", gap: 10 },
+  fromLabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.textSecondary, marginBottom: 7 },
   priceMain: { flexDirection: "row", alignItems: "flex-end", gap: 5 },
   oldBlock: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
   oldPrice: { fontFamily: fonts.medium, fontSize: 15, color: colors.textSecondary, textDecorationLine: "line-through" },
@@ -687,7 +715,6 @@ const styles = StyleSheet.create({
   tableDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   tableLabel: { width: 120, fontFamily: fonts.regular, fontSize: 14, color: colors.textSecondary },
   tableValue: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.text },
-  payRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
 
   more: { alignSelf: "stretch", marginHorizontal: -spacing.screen, marginTop: spacing.xxxl },
   moreRail: { alignSelf: "stretch", marginHorizontal: -spacing.screen },
@@ -696,16 +723,17 @@ const styles = StyleSheet.create({
 
   buyBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 12, paddingHorizontal: spacing.screen, alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   buyRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  total: { flex: 1.25, minWidth: 0 },
-  totalLabel: { fontFamily: fonts.medium, fontSize: 12, color: colors.textSecondary },
-  totalValue: { fontFamily: fonts.extrabold, fontSize: 16.5, letterSpacing: -0.4, color: colors.text },
-  addButton: { height: 52, borderRadius: radii.pill, overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  messageButton: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  addButton: { height: 52, borderRadius: radii.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.text },
+  addButtonDone: { backgroundColor: colors.success, borderColor: colors.success },
   addContent: { flexDirection: "row", alignItems: "center", gap: 7 },
-  addText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.white },
-  buyNow: { height: 52, paddingHorizontal: 16, borderRadius: radii.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.buttonPrimary },
-  buyNowText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.white },
+  addText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  buyNow: { flex: 1.35, height: 52, borderRadius: radii.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  buyContent: { alignItems: "center" },
+  buyNowText: { fontFamily: fonts.bold, fontSize: 15.5, color: colors.white },
+  buyNowPrice: { fontFamily: fonts.medium, fontSize: 11.5, color: "rgba(255,255,255,0.85)", marginTop: -1 },
+  unavailable: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 52, borderRadius: radii.pill, backgroundColor: colors.backgroundAlt, paddingHorizontal: 14 },
+  unavailableText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 14, color: colors.cognac, textAlign: "center" },
   choiceError: { marginBottom: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.md, backgroundColor: colors.dangerBg },
   choiceErrorText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.promo, textAlign: "center" },
-  salesSoon: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 14 },
-  salesSoonText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.cognac, textAlign: "center" },
 });

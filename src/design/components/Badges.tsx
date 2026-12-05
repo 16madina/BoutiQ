@@ -8,7 +8,7 @@ import { stockTone } from '../tokens';
 export function PromoBadge({ percent, size = 'md' }: { percent: number; size?: 'sm' | 'md' }) {
   return (
     <View style={[styles.promo, size === 'sm' && styles.promoSm]}>
-      <Text style={[styles.promoText, size === 'sm' && { fontSize: 11 }]}>-{percent} %</Text>
+      <Text style={[styles.promoText, size === 'sm' && { fontSize: 11 }]}>-{percent}{'\u00a0'}%</Text>
     </View>
   );
 }

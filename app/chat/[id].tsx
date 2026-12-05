@@ -1,15 +1,20 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft, Flag, MessageCircle, MoreHorizontal, Send, ShieldAlert } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { Image } from 'expo-image';
+import { ChevronLeft, Flag, MessageCircle, MoreHorizontal, Send, ShieldAlert, X } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { peekProduct } from '@/api/catalog';
+import { useRemoteCatalog } from '@/api/remoteCatalog';
 import { fetchMessages, markConversationRead, sendMessage, useMessages, type ChatMessage } from '@/api/messages';
 import { blockConversation } from '@/api/safety';
 import { CircleIconButton } from '@/components/CircleIconButton';
 import { ReportSheet, useSafetyFlow } from '@/components/SafetySheets';
 import { colors, fonts, radii, spacing } from '@/theme';
+import { deName, formatFCFA } from '@/utils/format';
 import { haptics } from '@/utils/haptics';
+import { productImageUri } from '@/utils/images';
 
 const hour = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -17,15 +22,29 @@ const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Dat
 
 /** Discussion entre un client et une boutique. La liste se met à jour toute seule pendant qu'on la regarde. */
 export default function ChatScreen() {
-  const { id, title: titleParam, sub } = useLocalSearchParams<{ id: string; title?: string; sub?: string }>();
+  const { id, title: titleParam, sub, productId } = useLocalSearchParams<{ id: string; title?: string; sub?: string; productId?: string }>();
   const insets = useSafeAreaInsets();
   const known = useMessages((s) => s.conversations?.find((c) => c.id === id));
   const title = titleParam ?? known?.title ?? 'Discussion';
-  const subtitle = sub ?? (known ? (known.role === 'seller' ? `Client de ${known.storeName}` : 'Boutique') : undefined);
+  const subtitle = sub ?? (known ? (known.role === 'seller' ? `Client ${deName(known.storeName)}` : 'Boutique') : undefined);
 
   // Du plus récent au plus ancien : la liste est affichée à l'envers, le dernier message en bas.
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  // Ouvert depuis une fiche produit : l'article est rappelé au-dessus du message, et un premier
+  // message modifiable est proposé (rien ne part sans que la personne touche « Envoyer »).
+  const syncedAt = useRemoteCatalog((s) => s.syncedAt);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const product = useMemo(() => (productId ? peekProduct(productId) : undefined), [productId, syncedAt]);
+  const [showProduct, setShowProduct] = useState(false);
   const [text, setText] = useState('');
+  // Le catalogue peut arriver après l'ouverture (lien direct) : le brouillon est proposé une seule fois.
+  const drafted = useRef(false);
+  useEffect(() => {
+    if (!product || drafted.current) return;
+    drafted.current = true;
+    setShowProduct(true);
+    setText((t) => t || `Bonjour, je souhaiterais avoir plus d’informations sur cet article : « ${product.name} » (${formatFCFA(product.price)}).\nhttps://boutiq.pro/product/${product.id}`);
+  }, [product]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seen = useRef(0);
@@ -89,6 +108,7 @@ export default function ChatScreen() {
       await sendMessage(id, body);
       haptics.light();
       setText('');
+      setShowProduct(false);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -183,6 +203,28 @@ export default function ChatScreen() {
       )}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {product && showProduct ? (
+        <View style={styles.productCard}>
+          <Pressable
+            onPress={() => router.push({ pathname: '/product/[id]', params: { id: product.id } })}
+            accessibilityRole="link"
+            accessibilityLabel={`Voir l’article ${product.name}`}
+            style={({ pressed }) => [styles.productLink, pressed && { opacity: 0.7 }]}
+          >
+            <Image source={{ uri: productImageUri(product, 52, 1) }} style={styles.productImage} contentFit="cover" cachePolicy="memory-disk" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.productKicker}>Article concerné</Text>
+              <Text style={styles.productName} numberOfLines={1}>
+                {product.name}
+              </Text>
+              <Text style={styles.productPrice}>{formatFCFA(product.price)} · Voir la fiche</Text>
+            </View>
+          </Pressable>
+          <Pressable onPress={() => setShowProduct(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Masquer l’article">
+            <X size={18} strokeWidth={2} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+      ) : null}
       <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <TextInput
           value={text}
@@ -220,6 +262,12 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
+  productCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: spacing.screen, marginBottom: 8, padding: 10, borderRadius: radii.lg, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  productLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  productImage: { width: 52, height: 52, borderRadius: radii.sm, backgroundColor: colors.placeholder },
+  productKicker: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 0.6, color: colors.caramel },
+  productName: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
+  productPrice: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.textSecondary },
   screen: { flex: 1, backgroundColor: colors.background },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: spacing.screen, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   title: { fontFamily: fonts.bold, fontSize: 17, color: colors.text },

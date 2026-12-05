@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { ArrowRight, BadgeCheck, MessageCircle, Star } from 'lucide-react-native';
+import { ArrowRight, BadgeCheck, MapPin, MessageCircle, Star } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
@@ -36,11 +36,11 @@ export function StoreShowcase({ store, excludeId, own, onMessage }: { store: Sto
 
   const open = () => router.push({ pathname: '/store/[id]', params: { id: store.id } });
   const thumb = Math.floor((inner - 28 - 3 * 8) / 4);
-  const meta = [specialty, store.city].filter(Boolean).join(' · ');
+  const place = [store.city, store.country].filter(Boolean).join(', ');
 
   return (
     <View style={styles.card}>
-      <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={`Visiter la boutique ${store.name}`}>
+      <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={`Voir la boutique ${store.name}`}>
         <View style={{ height: coverHeight, backgroundColor: accent }}>
           {cover ? <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={220} /> : null}
           <LinearGradient colors={['rgba(16,10,6,0)', 'rgba(16,10,6,0.5)']} style={StyleSheet.absoluteFill} />
@@ -57,9 +57,19 @@ export function StoreShowcase({ store, excludeId, own, onMessage }: { store: Sto
               </Text>
               {store.verified ? <BadgeCheck size={17} color={accent} strokeWidth={2.2} /> : null}
             </View>
-            <Text style={styles.meta} numberOfLines={1}>
-              {meta}
-            </Text>
+            {specialty ? (
+              <Text style={styles.meta} numberOfLines={1}>
+                {specialty}
+              </Text>
+            ) : null}
+            {place ? (
+              <View style={styles.placeRow}>
+                <MapPin size={13} strokeWidth={1.9} color={colors.textSecondary} />
+                <Text style={styles.meta} numberOfLines={1}>
+                  {place}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
       </Pressable>
@@ -103,12 +113,12 @@ export function StoreShowcase({ store, excludeId, own, onMessage }: { store: Sto
 
       <View style={styles.actions}>
         <PressableScale onPress={open} accessibilityRole="button" style={[styles.visit, { backgroundColor: accent }]}>
-          <Text style={styles.visitText}>Visiter la boutique</Text>
+          <Text style={styles.visitText}>Voir la boutique</Text>
           <ArrowRight size={16} strokeWidth={2.2} color={colors.white} />
         </PressableScale>
         {!own ? <FollowButton storeId={store.id} compact /> : null}
         {!own && onMessage ? (
-          <PressableScale onPress={onMessage} accessibilityRole="button" accessibilityLabel="Contacter le vendeur" style={styles.message}>
+          <PressableScale onPress={onMessage} accessibilityRole="button" accessibilityLabel="Écrire au vendeur" style={styles.message}>
             <MessageCircle size={18} strokeWidth={1.9} color={colors.text} />
           </PressableScale>
         ) : null}
@@ -124,6 +134,7 @@ const styles = StyleSheet.create({
   logo: { marginTop: -30, borderRadius: 40, borderWidth: 3, borderColor: colors.surface, alignSelf: 'flex-start' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1, fontFamily: fonts.serif, fontSize: 20, color: colors.text },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   meta: { fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 14, marginTop: 12 },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 4 },

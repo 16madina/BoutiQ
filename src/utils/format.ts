@@ -25,3 +25,12 @@ export function normalize(text: string): string {
     .toLowerCase()
     .trim();
 }
+
+/**
+ * « de » ou « d’ » devant un nom (boutique, personne, ville) : « Client d’Éclat Naturel »,
+ * « Commande de Fatou ». Élision devant une voyelle ou un h.
+ */
+export function deName(name: string): string {
+  const n = name.trim();
+  return /^[aeiouyhàâäéèêëîïôöùûüœæ]/i.test(n) ? `d’${n}` : `de ${n}`;
+}

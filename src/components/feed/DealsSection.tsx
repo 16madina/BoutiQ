@@ -38,7 +38,7 @@ export function DealsSection({ title, subtitle, products }: { title: string; sub
                 </Text>
                 {percent ? (
                   <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{percent} % de rabais</Text>
+                    <Text style={styles.badgeText}>{percent} % de réduction</Text>
                   </View>
                 ) : null}
                 <Text style={typography.price} numberOfLines={1}>

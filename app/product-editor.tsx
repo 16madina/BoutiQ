@@ -91,7 +91,7 @@ const emptyForm = (store: SellerStore): ProductForm => ({
 /** Rabais proposés d'un toucher. */
 const DISCOUNTS = [5, 10, 15, 20, 25, 30, 40, 50];
 
-/** Prix après rabais, arrondi à 5 près (pas de petite monnaie). */
+/** Prix après réduction, arrondi à 5 près (pas de petite monnaie). */
 function discounted(base: number, pct: number): number {
   const raw = (base * (100 - pct)) / 100;
   return base >= 100 ? Math.round(raw / 5) * 5 : Math.round(raw);
@@ -155,7 +155,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
   const [categoryTouched, setCategoryTouched] = useState(
     !isNew || form.categoryId !== store.categoryId,
   );
-  // Rubriques ouvertes (rabais, quantité, tailles, couleurs…) et rabais choisi en %.
+  // Rubriques ouvertes (réduction, quantité, tailles, couleurs…) et réduction choisie en %.
   const [open, setOpen] = useState<Partial<Record<SectionId, boolean>>>({});
   const [pct, setPct] = useState(
     () => discountPercent(form.price, form.oldPrice || undefined) ?? 0,
@@ -180,7 +180,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
   const errors = useMemo(() => validateProduct(form), [form]);
   const valid = Object.keys(errors).length === 0;
   const err = (k: keyof typeof errors) => (showErrors ? errors[k] : null);
-  // Prix normal (avant rabais) : c'est lui que le vendeur saisit ; le prix réduit est calculé.
+  // Prix normal (avant réduction) : c'est lui que le vendeur saisit ; le prix réduit est calculé.
   const basePrice =
     pct > 0 && form.oldPrice && form.oldPrice > form.price
       ? form.oldPrice
@@ -431,7 +431,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
               suggestion={assist.suggestion}
               onUse={(patch) => {
                 if (patch.categoryId) setCategoryTouched(true);
-                // Un prix proposé est un prix normal : le rabais choisi s'y applique.
+                // Un prix proposé est un prix normal : la réduction choisie s'y applique.
                 if (patch.price != null && pct > 0) {
                   const { price, ...rest } = patch;
                   set(rest);
@@ -455,7 +455,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
             error={err("name")}
           />
           <FormField
-            label={pct > 0 ? "Prix normal (avant rabais)" : "Prix"}
+            label={pct > 0 ? "Prix normal (avant réduction)" : "Prix"}
             required
             value={groupDigits(basePrice)}
             onChangeText={(t) => applyDiscount(pct, toNumber(t))}
@@ -465,7 +465,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
             error={err("price")}
             hint={
               pct > 0 && form.oldPrice
-                ? `Avec le rabais de ${pct} %, vos clients paient ${groupDigits(form.price)} ${currency}.`
+                ? `Avec la réduction de ${pct} %, vos clients paient ${groupDigits(form.price)} ${currency}.`
                 : hasVariants
                   ? "Prix affiché par défaut ; chaque variante peut avoir le sien."
                   : undefined
@@ -607,7 +607,7 @@ function ProductEditor({ store }: { store: SellerStore }) {
             ) : null}
             {hasVariants && pct > 0 ? (
               <Text style={styles.hint}>
-                Le rabais s’applique au prix principal. Les variantes gardent
+                La réduction s’applique au prix principal. Les variantes gardent
                 leur propre prix.
               </Text>
             ) : null}

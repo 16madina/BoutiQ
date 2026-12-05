@@ -8,7 +8,7 @@ import { COUNTRIES } from '@/store/useAuth';
 import { usePicker, type PickerKind } from '@/store/usePicker';
 import { colors, fonts, radii, spacing, typography } from '@/theme';
 import { haptics } from '@/utils/haptics';
-import { normalize } from '@/utils/format';
+import { normalize, deName } from '@/utils/format';
 
 const OTHER = '__other_city__';
 
@@ -77,7 +77,7 @@ export default function SelectSheet() {
 
   return (
     <View style={styles.sheet}>
-      <Text style={[typography.h2, styles.title]}>{otherCity ? `Pays de ${otherCity}` : TITLES[kind]}</Text>
+      <Text style={[typography.h2, styles.title]}>{otherCity ? `Pays ${deName(otherCity)}` : TITLES[kind]}</Text>
       {searchable && (
         <View style={styles.search}>
           <Search size={18} color={colors.textSecondary} strokeWidth={1.8} />

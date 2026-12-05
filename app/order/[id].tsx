@@ -11,7 +11,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SheetAction, StoreSheet } from '@/components/storefront/StoreSheet';
 import { colors, fonts, radii, shadows, spacing, typography } from '@/theme';
-import { formatFCFA } from '@/utils/format';
+import { formatFCFA, deName } from '@/utils/format';
 import { haptics } from '@/utils/haptics';
 import { delayOf } from '@/utils/delivery';
 
@@ -140,7 +140,7 @@ export default function OrderScreen() {
         <View style={[styles.statusCard, { backgroundColor: st.bg }]}>
           <Text style={[styles.statusLabel, { color: st.fg }]}>{st.label}</Text>
           <Text style={styles.statusText}>
-            {seller ? `Commande de ${order.delivery.name}` : `Chez ${order.storeName}`} · {when(order.createdAt)}
+            {seller ? `Commande ${deName(order.delivery.name)}` : `Chez ${order.storeName}`} · {when(order.createdAt)}
           </Text>
         </View>
 

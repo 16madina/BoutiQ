@@ -9,6 +9,7 @@ import { useMessages, type Conversation } from '@/api/messages';
 import { EmptyState } from '@/components/EmptyState';
 import { useTabBarSpace } from '@/components/FloatingTabBar';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { deName } from '@/utils/format';
 import { colors, fonts, radii, spacing } from '@/theme';
 
 const initials = (name: string) =>
@@ -24,7 +25,7 @@ function Row({ item }: { item: Conversation }) {
   const logo = item.role === 'buyer' && !logoFailed ? item.storeLogoUri : undefined;
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id, title: item.title, sub: item.role === 'seller' ? `Client de ${item.storeName}` : 'Boutique' } })}
+      onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id, title: item.title, sub: item.role === 'seller' ? `Client ${deName(item.storeName)}` : 'Boutique' } })}
       style={({ pressed }) => [styles.row, item.unread > 0 && styles.rowUnread, pressed && { opacity: 0.75 }]}
       accessibilityRole="button"
       accessibilityLabel={`${item.title}, ${item.unread > 0 ? `${item.unread} non lu${item.unread > 1 ? 's' : ''}, ` : ''}${item.lastMessage}`}
