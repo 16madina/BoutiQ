@@ -33,7 +33,7 @@ function useShowcase(store: Store, count: number) {
  * Vitrine d'une boutique : couverture, logo, nom, spécialité, aperçu de ses produits et
  * bouton « Visiter » aux couleurs de la boutique.
  */
-function StoreCard({ store, width, coverHeight, feature }: { store: Store; width: number; coverHeight: number; feature?: boolean }) {
+export function StoreCard({ store, width, coverHeight, feature }: { store: Store; width: number; coverHeight: number; feature?: boolean }) {
   const thumbs = feature ? 4 : 3;
   const { products, specialty, total } = useShowcase(store, thumbs);
   const cover = storeBannerUri(store, width, coverHeight / width);

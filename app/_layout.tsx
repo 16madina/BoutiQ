@@ -93,6 +93,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="product/[id]" />
         <Stack.Screen name="store/[id]" />
+        <Stack.Screen name="category/[id]" options={{ animation: 'fade_from_bottom' }} />
         <Stack.Screen name="search" options={{ animation: 'fade' }} />
         <Stack.Screen name="cart" />
         <Stack.Screen name="notifications" />
