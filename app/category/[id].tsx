@@ -55,7 +55,9 @@ export default function CategoryScreen() {
   const ownProducts = useSeller((s) => s.products);
   const products = useMemo(() => (u ? categoryProducts(u.id) : []), [u, syncedAt, ownProducts]); // eslint-disable-line react-hooks/exhaustive-deps
   const stores = useMemo(() => storesIn(products), [products]);
-  const options = useMemo(() => filterOptions(products), [products]);
+  const allSubcategories = useRemoteCatalog((s) => s.subcategories);
+  const subcategories = useMemo(() => (u ? allSubcategories.filter((s) => s.categoryId === u.id) : []), [allSubcategories, u]);
+  const options = useMemo(() => filterOptions(products, subcategories), [products, subcategories]);
 
   const [query, setQuery] = useState('');
   const debounced = useDebouncedValue(query, 220);
@@ -63,9 +65,10 @@ export default function CategoryScreen() {
   const [sheet, setSheet] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const results = useMemo(() => applyFilters(products, filters, debounced), [products, filters, debounced]);
-  const pills = activePills(filters, options);
-  const nFilters = filterCount(filters);
-  const browsing = !!debounced.trim() || nFilters > 0;
+  // La sous-catégorie se voit déjà dans les pastilles du haut : ni pastille ni compte en double.
+  const pills = activePills(filters, options).filter((p) => p.key !== 'sub');
+  const nFilters = filterCount(filters) - Number(!!filters.subcategory);
+  const browsing = !!debounced.trim() || nFilters > 0 || !!filters.subcategory;
   useEffect(() => setShown(PAGE), [filters, debounced]);
 
   const promos = useMemo(() => products.filter(isPromo).slice(0, 10), [products]);
@@ -106,13 +109,14 @@ export default function CategoryScreen() {
     <View style={{ height: bannerH, backgroundColor: u.color, overflow: 'hidden' }}>
       <LinearGradient colors={['rgba(255,255,255,0.5)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={StyleSheet.absoluteFill} />
       <Animated.View entering={reduce ? undefined : FadeIn.duration(durations.slow)} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <FloatingArt uri={u.art[0]} size={Math.min(210, width * 0.5)} style={{ right: 6, bottom: 34 }} />
-        {u.art[1] ? <FloatingArt uri={u.art[1]} size={Math.min(96, width * 0.24)} delay={500} style={{ right: Math.min(190, width * 0.44), bottom: 30 }} /> : null}
-        {u.art[2] ? <FloatingArt uri={u.art[2]} size={Math.min(80, width * 0.2)} delay={900} style={{ right: 24, top: insets.top + 58 }} /> : null}
+        {/* Objets à droite seulement : la moitié gauche reste au texte. */}
+        <FloatingArt uri={u.art[0]} size={Math.min(200, width * 0.46)} style={{ right: 26, bottom: 40 }} />
+        {u.art[1] ? <FloatingArt uri={u.art[1]} size={Math.min(78, width * 0.2)} delay={500} style={{ right: 4, bottom: 30 }} /> : null}
+        {u.art[2] ? <FloatingArt uri={u.art[2]} size={Math.min(64, width * 0.16)} delay={900} style={{ right: 16, top: insets.top + 54 }} /> : null}
       </Animated.View>
-      <View style={[styles.bannerText, { maxWidth: Math.min(width * 0.52, 360), bottom: 44 }]}>
+      <View style={[styles.bannerText, { maxWidth: Math.min(width * 0.56, 380), bottom: 44 }]}>
         <Text style={[styles.kicker, { color: ink }]}>UNIVERS</Text>
-        <Text style={[styles.bannerTitle, { color: ink }]} accessibilityRole="header" numberOfLines={2}>
+        <Text style={[styles.bannerTitle, { color: ink }, u.name.length > 9 && { fontSize: 28, lineHeight: 34 }]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
           {u.name}
         </Text>
         <Text style={[styles.bannerTag, { color: ink }]} numberOfLines={2}>
@@ -174,6 +178,31 @@ export default function CategoryScreen() {
                   ) : null}
                 </View>
               </View>
+
+              {/* Sous-catégories : seulement celles qui ont des articles (liste gérée par la modération). */}
+              {options.subcategories.length > 1 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subs} style={{ marginTop: 14 }}>
+                  {[{ id: undefined as string | undefined, name: 'Tout', count: products.length }, ...options.subcategories].map((s) => {
+                    const on = filters.subcategory === s.id;
+                    return (
+                      <Pressable
+                        key={s.id ?? 'all'}
+                        onPress={() => {
+                          haptics.selection();
+                          setFilters((f) => ({ ...f, subcategory: s.id }));
+                        }}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: on }}
+                        accessibilityLabel={`${s.name}, ${s.count} article${s.count > 1 ? 's' : ''}`}
+                        style={[styles.sub, on ? { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary } : { backgroundColor: u.color, borderColor: u.color }]}
+                      >
+                        <Text style={[styles.subText, { color: on ? colors.white : ink }]}>{s.name}</Text>
+                        <Text style={[styles.subCount, { color: on ? 'rgba(255,255,255,0.75)' : ink }]}>{s.count}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
 
               {!browsing ? (
                 <>
@@ -316,6 +345,10 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: fonts.semibold, fontSize: 13 },
   pillClear: { height: 32, paddingHorizontal: 8, justifyContent: 'center' },
   pillClearText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textSecondary, textDecorationLine: 'underline' },
+  subs: { paddingHorizontal: spacing.screen, gap: 8 },
+  sub: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 15, borderRadius: radii.pill, borderWidth: 1 },
+  subText: { fontFamily: fonts.semibold, fontSize: 13.5 },
+  subCount: { fontFamily: fonts.medium, fontSize: 12, opacity: 0.75 },
   more: { alignSelf: 'center', marginTop: 18, height: 46, paddingHorizontal: 22, borderRadius: radii.pill, justifyContent: 'center', backgroundColor: colors.backgroundAlt },
   moreText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
 });

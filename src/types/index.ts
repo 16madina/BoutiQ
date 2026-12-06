@@ -45,6 +45,8 @@ export interface Product {
   price: number;
   oldPrice?: number;
   categoryId: CategoryId;
+  /** Sous-catégorie choisie par le vendeur (liste gérée par la modération). */
+  subcategoryId?: string;
   storeId: string;
   /** Identifiant de la photo Unsplash (démo) */
   photoId: string;
@@ -111,4 +113,12 @@ export interface Banner {
   /** Position horizontale du sujet dans la photo (0 = gauche, 1 = droite) */
   focusX: number;
   link: { pathname: '/search'; params: Record<string, string> };
+}
+
+/** Sous-catégorie d'un univers (table subcategories). */
+export interface Subcategory {
+  id: string;
+  categoryId: CategoryId;
+  name: string;
+  position: number;
 }

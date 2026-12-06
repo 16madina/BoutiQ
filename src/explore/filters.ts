@@ -1,5 +1,5 @@
 import { getStore } from '@/api/catalog';
-import type { Product } from '@/types';
+import type { Product, Subcategory } from '@/types';
 import { discountPercent, formatFCFA } from '@/utils/format';
 
 /**
@@ -10,6 +10,7 @@ import { discountPercent, formatFCFA } from '@/utils/format';
 export type ExploreSort = 'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'discount' | 'rating';
 
 export interface ExploreFilters {
+  subcategory?: string;
   priceMin?: number;
   priceMax?: number;
   stores: string[];
@@ -38,7 +39,7 @@ const inStock = (p: Product) => (p.variants?.length ? p.variants.some((v) => v.s
 const cityOf = (p: Product) => getStore(p.storeId)?.city?.trim() || undefined;
 
 /** Ce que les produits de l'univers permettent de filtrer. */
-export function filterOptions(products: Product[]) {
+export function filterOptions(products: Product[], subcategories: Subcategory[] = []) {
   const stores = new Map<string, string>();
   const cities = new Set<string>();
   const sizes = new Set<string>();
@@ -55,7 +56,12 @@ export function filterOptions(products: Product[]) {
     min = Math.min(min, p.price);
     max = Math.max(max, p.price);
   }
+  // Seulement les sous-catégories qui ont au moins un article, avec leur nombre réel.
+  const subs = subcategories
+    .map((s) => ({ id: s.id, name: s.name, count: products.filter((p) => p.subcategoryId === s.id).length }))
+    .filter((s) => s.count > 0);
   return {
+    subcategories: subs,
     stores: [...stores.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
     cities: [...cities].sort(),
     sizes: [...sizes],
@@ -76,6 +82,7 @@ export function sortsFor(o: FilterOptions): ExploreSort[] {
 export function applyFilters(products: Product[], f: ExploreFilters, query = ''): Product[] {
   const words = norm(query.trim()).split(/\s+/).filter(Boolean);
   const out = products.filter((p) => {
+    if (f.subcategory && p.subcategoryId !== f.subcategory) return false;
     if (f.priceMin != null && p.price < f.priceMin) return false;
     if (f.priceMax != null && p.price > f.priceMax) return false;
     if (f.stores.length && !f.stores.includes(p.storeId)) return false;
@@ -112,6 +119,7 @@ export function applyFilters(products: Product[], f: ExploreFilters, query = '')
 /** Pastilles des filtres actifs (chacune sait se retirer). */
 export function activePills(f: ExploreFilters, o: FilterOptions): { key: string; label: string; remove: (f: ExploreFilters) => ExploreFilters }[] {
   const pills: { key: string; label: string; remove: (f: ExploreFilters) => ExploreFilters }[] = [];
+  if (f.subcategory) pills.push({ key: 'sub', label: o.subcategories.find((s) => s.id === f.subcategory)?.name ?? 'Sous-catégorie', remove: (x) => ({ ...x, subcategory: undefined }) });
   if (f.priceMin != null || f.priceMax != null) {
     const label = f.priceMin != null && f.priceMax != null ? `${formatFCFA(f.priceMin)} – ${formatFCFA(f.priceMax)}` : f.priceMin != null ? `Dès ${formatFCFA(f.priceMin)}` : `Jusqu’à ${formatFCFA(f.priceMax!)}`;
     pills.push({ key: 'price', label, remove: (x) => ({ ...x, priceMin: undefined, priceMax: undefined }) });
@@ -127,4 +135,4 @@ export function activePills(f: ExploreFilters, o: FilterOptions): { key: string;
 }
 
 export const filterCount = (f: ExploreFilters) =>
-  (f.priceMin != null || f.priceMax != null ? 1 : 0) + f.stores.length + f.cities.length + f.sizes.length + f.colors.length + Number(f.inStock) + Number(f.promo) + Number(f.minRating != null);
+  Number(!!f.subcategory) + (f.priceMin != null || f.priceMax != null ? 1 : 0) + f.stores.length + f.cities.length + f.sizes.length + f.colors.length + Number(f.inStock) + Number(f.promo) + Number(f.minRating != null);

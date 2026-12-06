@@ -303,11 +303,13 @@ export type Database = {
           status: Enums['product_status'];
           stock: number;
           store_id: string;
+          subcategory: string | null;
           updated_at: string;
           variants: Json;
         };
         Insert: {
           category: string;
+          subcategory?: string | null;
           collection_id?: string | null;
           colors?: string[];
           created_at?: string;
@@ -334,6 +336,12 @@ export type Database = {
           { foreignKeyName: 'products_collection_id_fkey'; columns: ['collection_id']; isOneToOne: false; referencedRelation: 'store_collections'; referencedColumns: ['id'] },
           { foreignKeyName: 'products_store_id_fkey'; columns: ['store_id']; isOneToOne: false; referencedRelation: 'stores'; referencedColumns: ['id'] },
         ];
+      };
+      subcategories: {
+        Row: { id: string; category: string; name: string; position: number; active: boolean; created_at: string };
+        Insert: { id: string; category: string; name: string; position?: number; active?: boolean; created_at?: string };
+        Update: Partial<Database['public']['Tables']['subcategories']['Insert']>;
+        Relationships: [];
       };
       profiles: {
         Row: {

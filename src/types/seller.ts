@@ -93,6 +93,8 @@ export interface SellerProduct {
   price: number;
   oldPrice?: number;
   categoryId: CategoryId;
+  /** Sous-catégorie facultative (doit appartenir à categoryId). */
+  subcategoryId?: string;
   collectionId?: string;
   photos: LocalImage[];
   stock: number;

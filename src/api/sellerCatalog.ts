@@ -64,6 +64,7 @@ export function toPublicProduct(p: SellerProduct, store: SellerStore, rank: numb
     price: p.price,
     oldPrice: p.oldPrice,
     categoryId: p.categoryId,
+    subcategoryId: p.subcategoryId,
     storeId: store.slug,
     collection: store.collections.find((c) => c.id === p.collectionId)?.name,
     photoId: '',

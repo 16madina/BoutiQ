@@ -315,6 +315,7 @@ function productRow(p: SellerProduct, storeId: string, collectionRemoteId: strin
     price: p.price,
     old_price: p.oldPrice && p.oldPrice > p.price ? p.oldPrice : null,
     category: p.categoryId,
+    subcategory: p.subcategoryId ?? null,
     stock: variants.length ? variants.reduce((n, v) => n + v.stock, 0) : p.stock,
     status: p.status,
     collection_id: collectionRemoteId ?? null,
@@ -430,6 +431,7 @@ type ServerProduct = {
   price: number;
   old_price: number | null;
   category: string;
+  subcategory: string | null;
   stock: number;
   status: ProductStatus;
   collection_id: string | null;
@@ -527,6 +529,7 @@ export async function pullSellerData(): Promise<number> {
     price: r.price,
     oldPrice: r.old_price ?? undefined,
     categoryId: r.category as CategoryId,
+    subcategoryId: r.subcategory ?? undefined,
     collectionId: collections.find((c) => c.remoteId === r.collection_id)?.id,
     photos: [...r.product_images].sort((a, b) => a.position - b.position).map((img) => toImage(img.path, img.width, img.height)!),
     stock: r.stock,

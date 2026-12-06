@@ -7,7 +7,7 @@ import { readZones, storeDeliverySummary } from '@/utils/delivery';
 import { create } from 'zustand';
 
 import { storeMediaUrl, supabase } from '@/lib/supabase';
-import type { CategoryId, Product, Store } from '@/types';
+import type { CategoryId, Product, Store, Subcategory } from '@/types';
 import { normalizeTemplateId } from '@/storefront/templates';
 import type { StorefrontSettings } from '@/types/storefront';
 
@@ -27,6 +27,8 @@ interface RemoteCatalogState {
   stores: Store[];
   products: Product[];
   collections: RemoteCollection[];
+  /** Sous-catégories actives, par univers, dans l'ordre choisi par la modération. */
+  subcategories: Subcategory[];
   /** Réglages de vitrine, par identifiant de boutique (= adresse publique). */
   storefronts: Record<string, StorefrontSettings>;
   /** Photos du diaporama, par boutique (bannière puis photos supplémentaires). */
@@ -39,6 +41,7 @@ export const useRemoteCatalog = create<RemoteCatalogState>(() => ({
   stores: [],
   products: [],
   collections: [],
+  subcategories: [],
   storefronts: {},
   heroImages: {},
 }));
@@ -56,7 +59,7 @@ export async function syncRemoteCatalog(): Promise<void> {
   }
   useRemoteCatalog.setState({ status: 'loading', error: undefined });
   try {
-    const [storesRes, productsRes, collectionsRes] = await Promise.all([
+    const [storesRes, productsRes, collectionsRes, subcategoriesRes] = await Promise.all([
       supabase.from('storefront_public').select('*'),
       supabase
         .from('products')
@@ -65,6 +68,7 @@ export async function syncRemoteCatalog(): Promise<void> {
         .order('created_at', { ascending: false })
         .limit(500),
       supabase.from('store_collections').select('*').order('position'),
+      supabase.from('subcategories').select('id, category, name, position').eq('active', true).order('position'),
     ]);
     if (storesRes.error) throw storesRes.error;
     if (productsRes.error) throw productsRes.error;
@@ -136,6 +140,7 @@ export async function syncRemoteCatalog(): Promise<void> {
         price: p.price,
         oldPrice: p.old_price ?? undefined,
         categoryId: asCategory(p.category),
+        subcategoryId: p.subcategory ?? undefined,
         storeId: slug,
         collection: p.collection_id ? collectionName.get(p.collection_id) : undefined,
         photoId: '',
@@ -163,6 +168,8 @@ export async function syncRemoteCatalog(): Promise<void> {
       stores,
       products,
       collections,
+      // Sans la liste (ancienne base, erreur passagère), les sous-catégories sont simplement masquées.
+      subcategories: (subcategoriesRes.data ?? []).map((s) => ({ id: s.id, categoryId: asCategory(s.category), name: s.name, position: s.position })),
       storefronts,
       heroImages,
       syncedAt: new Date().toISOString(),
@@ -183,3 +190,6 @@ export function remoteHeroImages(id: string) {
   return list?.length ? list.map((uri) => ({ uri })) : undefined;
 }
 export const remoteCollections = (storeId: string) => useRemoteCatalog.getState().collections.filter((c) => c.storeId === storeId);
+
+/** Sous-catégories actives d'un univers (vides tant que la liste n'est pas chargée). */
+export const subcategoriesOf = (categoryId: CategoryId) => useRemoteCatalog.getState().subcategories.filter((s) => s.categoryId === categoryId);

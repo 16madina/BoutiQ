@@ -71,6 +71,16 @@ export function FilterSheet({
         </View>
       </Block>
 
+      {options.subcategories.length > 1 ? (
+        <Block title="Sous-catégorie">
+          <View style={styles.wrap}>
+            {options.subcategories.map((s) => (
+              <ChoiceChip key={s.id} label={s.name} detail={`${s.count}`} selected={draft.subcategory === s.id} onPress={() => set({ subcategory: draft.subcategory === s.id ? undefined : s.id })} />
+            ))}
+          </View>
+        </Block>
+      ) : null}
+
       {options.price ? (
         <Block title="Prix (FCFA)">
           <View style={styles.priceRow}>

@@ -37,10 +37,23 @@ insert into app_config (key, value) values ('categories', '{"featured": ["beaute
 on conflict (key) do update set value = excluded.value, updated_at = now();
 ```
 
+## Sous-catégories
+
+Table `subcategories` (migration `20261206100000_subcategories.sql`) : une liste par univers,
+lisible par tous, modifiable seulement par la modération. Chaque produit peut en avoir une
+(colonne `products.subcategory`, facultative), choisie par le vendeur dans l'éditeur.
+
+- Ajouter : `insert into subcategories (id, category, name, position) values ('mode-enfant', 'mode', 'Enfant', 6);`
+- Renommer ou réordonner : `update subcategories set name = …, position = … where id = …;`
+- Masquer sans perdre le classement des produits : `update subcategories set active = false where id = …;`
+- Supprimer : les produits concernés perdent simplement leur sous-catégorie.
+
+Une sous-catégorie qui n'appartient pas à l'univers du produit est retirée automatiquement
+(par exemple quand le vendeur change la catégorie). Sur la page d'un univers, seules les
+sous-catégories qui ont au moins un article apparaissent, avec leur nombre réel.
+
 ## Ce qui n'existe pas encore dans la base
 
-- **Sous-catégories** : aucun champ ne les porte. Il faudrait une colonne `subcategory` sur
-  `products`, un choix dans l'éditeur de produit, et la liste par univers dans ces réglages.
 - **Popularité** : pas de compteur public (vues, favoris, ventes par produit). Le tri
   « Popularité » et la section « Populaires » attendent une vue agrégée côté serveur.
 - **Nouvelles catégories** (Enfants, Automobile…) : la liste des catégories est fixée dans

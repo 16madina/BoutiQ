@@ -35,6 +35,7 @@ import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getCategory } from "@/api/catalog";
+import { useRemoteCatalog } from "@/api/remoteCatalog";
 import {
   assistantEnabled,
   suggestFromPhoto,
@@ -176,6 +177,22 @@ function ProductEditor({ store }: { store: SellerStore }) {
 
   const set = (patch: Partial<ProductForm>) =>
     setForm((f) => ({ ...f, ...patch }));
+
+  // Sous-catégories de l'univers choisi (liste gérée par la modération). Changer de
+  // catégorie retire une sous-catégorie qui n'en fait plus partie.
+  const allSubcategories = useRemoteCatalog((s) => s.subcategories);
+  const subcategories = useMemo(
+    () => allSubcategories.filter((s) => s.categoryId === form.categoryId),
+    [allSubcategories, form.categoryId],
+  );
+  useEffect(() => {
+    if (
+      form.subcategoryId &&
+      allSubcategories.length &&
+      !subcategories.some((s) => s.id === form.subcategoryId)
+    )
+      setForm((f) => ({ ...f, subcategoryId: undefined }));
+  }, [form.subcategoryId, subcategories, allSubcategories.length]);
   const currency = currencyLabel(store.country);
   const errors = useMemo(() => validateProduct(form), [form]);
   const valid = Object.keys(errors).length === 0;
@@ -513,6 +530,49 @@ function ProductEditor({ store }: { store: SellerStore }) {
               );
             })}
           </View>
+          {subcategories.length ? (
+            <Animated.View
+              key={form.categoryId}
+              entering={FadeIn.duration(200)}
+              style={styles.subBlock}
+            >
+              <Text style={styles.subTitle}>
+                Sous-catégorie{" "}
+                <Text style={styles.subOptional}>(facultatif)</Text>
+              </Text>
+              <Text style={styles.hint}>
+                Aide vos clients à trouver ce produit dans l’univers{" "}
+                {getCategory(form.categoryId)?.name}.
+              </Text>
+              <View style={styles.categories}>
+                {subcategories.map((s) => {
+                  const active = s.id === form.subcategoryId;
+                  return (
+                    <Pressable
+                      key={s.id}
+                      onPress={() => {
+                        haptics.selection();
+                        set({ subcategoryId: active ? undefined : s.id });
+                      }}
+                      style={[styles.subChip, active && styles.categoryActive]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text
+                        style={[
+                          styles.categoryText,
+                          { fontSize: 13.5 },
+                          active && { color: colors.white },
+                        ]}
+                      >
+                        {s.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          ) : null}
         </Step>
 
         {/* 4. Livraison : zones (pays, ville) et prix */}
@@ -1331,6 +1391,18 @@ const styles = StyleSheet.create({
   categoryActive: {
     backgroundColor: colors.buttonPrimary,
     borderColor: colors.buttonPrimary,
+  },
+  subBlock: { marginTop: 16, gap: 8 },
+  subTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  subOptional: { fontFamily: fonts.regular, color: colors.textSecondary },
+  subChip: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+    borderRadius: radii.pill,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   categoryText: {
     fontFamily: fonts.semibold,
