@@ -117,15 +117,15 @@ SHOTS = [
     ("01", hero("Votre boutique.<br><em>Votre univers.</em>",
                 "Mode, beauté, maison, tech et produits frais, auprès de boutiques près de chez vous.", "home")),
     ("02", bottom("Achetez <em>en un toucher</em>",
-               "Photos, avis et prix clairs en FCFA. Ajoutez au panier, c’est parti.", "product")),
-    ("03", top("Tout ce que vous aimez, <em>au même endroit</em>",
-                  "Mode, électronique, maison, beauté, alimentation, sport…", "categories")),
+                  "Photos, tailles, prix clairs en FCFA et livraison selon votre ville.", "product", overlay_bar=True)),
+    ("03", duo("Tout ce que vous aimez, <em>au même endroit</em>",
+               "Explorez les univers : mode, beauté, maison, électronique, produits frais…", "explore", "univers")),
     ("04", top("Payez par <em>Mobile Money</em> ou à la livraison",
                "Wave, Orange Money, MTN, Moov… Votre argent est protégé jusqu’à la réception.", "payment")),
     ("05", bottom("Des boutiques <em>vérifiées</em>",
-                  "Chaque vendeur est contrôlé par BoutiQ avant de pouvoir vendre.", "storefront")),
+                  "Chaque vendeur est contrôlé par BoutiQ avant de pouvoir vendre.", "storefront", overlay_bar=True)),
     ("06", duo("Vendeur ? Ouvrez <em>votre boutique</em>",
-               "Votre vitrine, vos couleurs, vos clients. En quelques minutes.", "store-food", "storefront")),
+               "Votre vitrine, vos couleurs, vos clients. En quelques minutes.", "store-food", "storefront", False, True)),
 ]
 
 
@@ -178,9 +178,9 @@ SHOTS_IPAD = [
     ("01", ipad_hero("Votre boutique.<br><em>Votre univers.</em>",
                      "Mode, beauté, maison, tech et produits frais, auprès de boutiques près de chez vous.", "home")),
     ("02", ipad_top("Achetez <em>en un toucher</em>",
-                    "Photos, avis et prix clairs en FCFA. Payez par Mobile Money ou à la livraison.", "product")),
+                    "Photos et prix clairs en FCFA. Payez par Mobile Money ou à la livraison.", "product")),
     ("03", ipad_bottom("Tout ce que vous aimez, <em>au même endroit</em>",
-                       "Mode, électronique, maison, beauté, alimentation, sport…", "categories")),
+                       "Explorez les univers : mode, beauté, maison, électronique, produits frais…", "explore")),
     ("04", ipad_top("Des boutiques <em>vérifiées</em>",
                     "Chaque vendeur est contrôlé par BoutiQ avant de pouvoir vendre.", "storefront")),
     ("05", ipad_bottom("Vendeur ? Ouvrez <em>votre boutique</em>",
@@ -191,6 +191,17 @@ SHOTS_IPAD = [
 # Tailles demandées par App Store Connect : 6,9 po (1320 x 2868) et 6,1 / 6,3 po (1206 x 2622).
 # Même page, réduite avec le zoom CSS ; le fond sombre comble l'arrondi d'1 ou 2 pixels.
 SIZES = [("6.9", 1320, 2868), ("6.3", 1206, 2622)]
+
+
+# Google Play : captures téléphone en 9:16 (1080 x 1920). La page iPhone est posée, réduite,
+# au centre d'un fond identique (Google refuse les images plus allongées que 16:9).
+PW, PH = 1320, 2347
+
+
+def play_page(body: str) -> str:
+    scale = PH / H
+    return (f'<div style="position:absolute;left:{(PW - W * scale) / 2:.0f}px;top:0;width:{W}px;height:{H}px;'
+            f'transform:scale({scale:.4f});transform-origin:0 0;overflow:hidden">{body}</div>')
 
 
 def main():
@@ -207,6 +218,16 @@ def main():
                             f"--window-size={w},{h}", "--virtual-time-budget=8000", f"--screenshot={png}", html.as_uri()],
                            check=True, capture_output=True)
             print(png.name)
+    play_css = CSS.replace(f"width:{W}px;height:{H}px", f"width:{PW}px;height:{PH}px")
+    for name, body in SHOTS:
+        html = OUT_HTML / f"play-{name}.html"
+        html.write_text(f"<!doctype html><html style='zoom:{1080 / PW};background:#0b0503'><head><meta charset='utf-8'>"
+                        f"<style>{play_css}</style></head><body>{play_page(body)}</body></html>")
+        png = OUT / f"play-{name}.png"
+        subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1",
+                        "--window-size=1080,1920", "--virtual-time-budget=8000", f"--screenshot={png}", html.as_uri()],
+                       check=True, capture_output=True)
+        print(png.name)
     if RAW_IPAD.exists():
         zoom = 2064 / IW
         for name, body in SHOTS_IPAD:
