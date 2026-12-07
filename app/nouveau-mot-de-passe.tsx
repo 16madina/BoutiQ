@@ -2,7 +2,7 @@ import * as ExpoLinking from 'expo-linking';
 import { router } from 'expo-router';
 import { CircleCheck, Lock } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MIN_PASSWORD, openRecoveryLink, setNewPassword } from '@/api/authAccount';
@@ -62,6 +62,20 @@ export default function NewPasswordScreen() {
     }
   };
 
+  // Lien ouvert dans le navigateur d'un téléphone : on propose de revenir dans l'application installée.
+  // Android : lien « intent » (ouvre l'app, sinon reste sur le site) ; iPhone : adresse boutiq://.
+  const ua = Platform.OS === 'web' && typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const phone = /iPhone|iPad|iPod|Android/i.test(ua);
+  const openApp = () => {
+    haptics.light();
+    if (/Android/i.test(ua)) {
+      const fallback = encodeURIComponent(`${window.location.origin}/account`);
+      window.location.href = `intent://auth?mode=signin#Intent;scheme=boutiq;package=com.boutiq.app;S.browser_fallback_url=${fallback};end`;
+    } else {
+      window.location.href = 'boutiq://auth?mode=signin';
+    }
+  };
+
   const heading = saved
     ? { title: 'Mot de passe changé', subtitle: 'Vous êtes connecté.' }
     : { title: 'Nouveau mot de passe', subtitle: email ? `Compte ${email}` : 'Un instant…' };
@@ -84,8 +98,21 @@ export default function NewPasswordScreen() {
             ) : saved ? (
               <View style={{ gap: 18, alignItems: 'center' }}>
                 <CircleCheck size={44} color={AUTH.link} strokeWidth={1.6} />
-                <Text style={styles.text}>Votre nouveau mot de passe est enregistré. Utilisez-le aussi pour vous connecter dans l’application.</Text>
-                <AuthButton label="Continuer" onPress={() => router.replace('/account')} />
+                <Text style={styles.text}>
+                  {phone
+                    ? 'Votre nouveau mot de passe est enregistré. Revenez dans l’application BoutiQ et connectez-vous avec ce mot de passe.'
+                    : 'Votre nouveau mot de passe est enregistré. Utilisez-le aussi pour vous connecter dans l’application.'}
+                </Text>
+                {phone ? (
+                  <>
+                    <AuthButton label="Ouvrir l’application BoutiQ" onPress={openApp} />
+                    <Pressable onPress={() => router.replace('/account')} accessibilityRole="button" hitSlop={8}>
+                      <Text style={styles.link}>Continuer sur le site</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <AuthButton label="Continuer" onPress={() => router.replace('/account')} />
+                )}
               </View>
             ) : !email ? (
               <ActivityIndicator color={AUTH.link} style={{ paddingVertical: 24 }} />
@@ -141,4 +168,5 @@ const styles = StyleSheet.create({
   body: { flexGrow: 1, paddingHorizontal: 20, alignItems: 'center' },
   column: { width: '100%', maxWidth: 440, gap: 22 },
   text: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: AUTH.ink, textAlign: 'center' },
+  link: { fontFamily: fonts.semibold, fontSize: 14.5, color: AUTH.link, textDecorationLine: 'underline' },
 });

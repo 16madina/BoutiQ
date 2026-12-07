@@ -81,7 +81,7 @@ const LOGO = require("../assets/brand/logo-horizontal.png");
  * la croix ramène à l'Accueil.
  */
 export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
-  const params = useLocalSearchParams<{ next?: string }>();
+  const params = useLocalSearchParams<{ next?: string; mode?: string }>();
   const next = embedded ? undefined : params.next;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -118,7 +118,8 @@ export function AuthScreen({ embedded = false }: { embedded?: boolean }) {
   // Session expirée : on propose directement de se reconnecter.
   const expired = useAuth((s) => s.expired);
   const [mode, setMode] = useState<"signup" | "signin">(
-    useAuth.getState().expired ? "signin" : "signup",
+    // « boutiq://auth?mode=signin » (après un nouveau mot de passe) : directement « Se connecter ».
+    useAuth.getState().expired || params.mode === "signin" ? "signin" : "signup",
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
