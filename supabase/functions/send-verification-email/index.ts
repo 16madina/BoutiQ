@@ -3,9 +3,10 @@
 // Secrets : RESEND_API_KEY (obligatoire), EMAIL_FROM (facultatif, par défaut « BoutiQ <noreply@boutiq.pro> »).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+import { emailLayout, SITE } from '../_shared/email.ts';
+
 const RESEND = (Deno.env.get('RESEND_API_KEY') ?? '').trim();
 const FROM = (Deno.env.get('EMAIL_FROM') ?? '').trim() || 'BoutiQ <noreply@boutiq.pro>';
-const SITE = 'https://boutiq.pro';
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 const cors = {
@@ -18,23 +19,16 @@ const json = (body: unknown, status = 200) =>
 const hex = (bytes: ArrayBuffer | Uint8Array) =>
   [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
 function html(name: string, link: string) {
-  const hello = name ? `Bonjour ${escape(name)},` : 'Bonjour,';
-  return `<!doctype html><html lang="fr"><body style="margin:0;background:#F7F1EA;font-family:Helvetica,Arial,sans-serif;color:#191919">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#FFFFFF;border-radius:20px;overflow:hidden">
-<tr><td style="background:#1A100A;padding:28px;text-align:center">
-<img src="${SITE}/site/logo.png" alt="BoutiQ" height="56" style="height:56px"></td></tr>
-<tr><td style="padding:32px 28px">
-<p style="font-size:17px;margin:0 0 14px">${hello}</p>
-<p style="font-size:16px;line-height:1.5;margin:0 0 24px">Confirmez votre adresse e-mail pour pouvoir commander et vendre sur BoutiQ.</p>
-<p style="text-align:center;margin:0 0 26px"><a href="${link}" style="display:inline-block;background:#B87A3D;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:16px;padding:15px 30px;border-radius:999px">Vérifier mon e-mail</a></p>
-<p style="font-size:13px;line-height:1.5;color:#746B64;margin:0">Ce lien est valable 24 heures. Si vous n’avez pas créé de compte BoutiQ, ignorez simplement cet e-mail.</p>
-</td></tr>
-<tr><td style="padding:0 28px 26px;font-size:12px;color:#9A9089">BoutiQ – Votre boutique. Votre univers.</td></tr>
-</table></td></tr></table></body></html>`;
+  return emailLayout({
+    preheader: 'Confirmez votre adresse e-mail pour commencer sur BoutiQ.',
+    name,
+    title: 'Confirmez votre adresse e-mail',
+    body: 'Bienvenue sur BoutiQ ! Confirmez votre adresse e-mail pour pouvoir commander, suivre vos achats et ouvrir votre boutique.',
+    cta: 'Vérifier mon e-mail',
+    link,
+    note: 'Ce lien est valable 24 heures. Si vous n’avez pas créé de compte BoutiQ, ignorez simplement cet e-mail.',
+  });
 }
 
 Deno.serve(async (req) => {
